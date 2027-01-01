@@ -436,6 +436,9 @@ const UI = {
     groupItem: "Item Cards",
     chipSplit: "⇄ Split Money",
     chipWealth: "Wealth +$500",
+    chipJackpot: "Jackpot/Debt +$100",
+    chipTaxCheck: "Tax Check -$100",
+    chipBigSpender: "Big Spender -$200",
     chipDividend: "Dividend +$50 ea",
     chipBigBuyer: "Big Buyer -$50 ea",
     chipRobin: "Robin Hood +$200",
@@ -443,6 +446,13 @@ const UI = {
     chipBackTax: "Back Tax ($50×)",
     chipSpin10: "Spin × $10",
     chipBankrupt: "Bankruptcy",
+    rematchBtn: "↻ Rematch",
+    winnerKicker: "Fortune Quest Champion",
+    winnerHeadline: "{name} wins the game!",
+    winnerSub: "All other players are bankrupt. Ready for round 2?",
+    rematchModalTitle: "Start a Rematch?",
+    rematchModalDesc: "Resets every player to $2,000 and clears bankruptcy, active event, and auction. Keeps room <strong>{code}</strong>, connected phones, custom Q&amp;A, and unasked trivia fresh.",
+    rematchConfirm: "Reset to $2,000",
     recentActivity: "Recent Activity",
     undoLast: "↶ Undo Last",
     toastGo: "+$200 for GO — remember to draw 1 Item card!",
@@ -450,6 +460,10 @@ const UI = {
     toastAirport: "Paid $150 at Airport — direct flight (no GO bonus).",
     toastPrison: "Paid $50 Prison fine — released!",
     toastWealth: "+$500 from Wealth Item card!",
+    toastJackpot: "+$100 from Jackpot / Debt Crisis!",
+    toastTaxCheck: "Paid $100 Tax Check to Bank.",
+    toastBigSpender: "Paid $200 for Big Spender — draw 1 Item card!",
+    toastRematch: "New game started — everyone reset to $2,000!",
     toastUndid: "Undid last transaction.",
     qaTitle: "Landmark Trivia Deck",
     qaFresh: "{rem} / {total} fresh",
@@ -633,6 +647,9 @@ const UI = {
     groupItem: "Thẻ Vật Phẩm (Item)",
     chipSplit: "⇄ Chia đôi tiền",
     chipWealth: "Phát tài +$500",
+    chipJackpot: "Độc đắc/Nợ +$100",
+    chipTaxCheck: "Kiểm tra thuế -$100",
+    chipBigSpender: "Chi mạnh tay -$200",
     chipDividend: "Cổ tức +$50/ng",
     chipBigBuyer: "Mua lớn -$50/ng",
     chipRobin: "Robin Hood +$200",
@@ -640,6 +657,13 @@ const UI = {
     chipBackTax: "Truy thuế ($50×)",
     chipSpin10: "Quay × $10",
     chipBankrupt: "Phá sản",
+    rematchBtn: "↻ Ván mới",
+    winnerKicker: "Nhà Vô Địch Fortune Quest",
+    winnerHeadline: "{name} đã chiến thắng!",
+    winnerSub: "Tất cả đối thủ đã phá sản. Làm thêm ván nữa chứ?",
+    rematchModalTitle: "Bắt đầu ván mới?",
+    rematchModalDesc: "Đặt lại số dư mọi người về $2,000, xóa phá sản, sự kiện và đấu giá. Giữ nguyên phòng <strong>{code}</strong>, các máy đang kết nối, câu hỏi tự thêm và bộ Q&amp;A chưa hỏi.",
+    rematchConfirm: "Đặt lại $2,000",
     recentActivity: "Lịch sử giao dịch",
     undoLast: "↶ Hoàn tác",
     toastGo: "+$200 qua ô GO — nhớ rút thêm 1 thẻ Vật Phẩm (Item)!",
@@ -647,6 +671,10 @@ const UI = {
     toastAirport: "Đã trả $150 tại Sân Bay — bay thẳng (không nhận thưởng GO).",
     toastPrison: "Đã nộp phạt $50 — ra khỏi Đảo Hoang!",
     toastWealth: "+$500 từ thẻ Vật Phẩm Phát Tài (Wealth)!",
+    toastJackpot: "+$100 từ Trúng Độc Đắc / Khủng Hoảng Nợ!",
+    toastTaxCheck: "Đã nộp phạt $100 Kiểm Tra Thuế cho Ngân hàng.",
+    toastBigSpender: "Đã trả $200 Chi Tiêu Mạnh Tay — rút 1 thẻ Vật Phẩm (Item)!",
+    toastRematch: "Ván mới bắt đầu — mọi người có lại $2,000!",
     toastUndid: "Đã hoàn tác giao dịch gần nhất.",
     qaTitle: "Bộ thẻ Đố Vui Địa Danh",
     qaFresh: "Còn {rem} / {total} câu mới",
@@ -819,4 +847,75 @@ export function localizeError(msg, lang = getLang()) {
   if (msg.includes("Choose two different players")) return "Hãy chọn 2 người chơi khác nhau.";
   if (msg.includes("Room no longer exists")) return "Phòng không còn tồn tại.";
   return msg;
+}
+
+const NOTE_VI = {
+  "Passed GO": "Qua ô GO",
+  "Shop card draw": "Rút thẻ Cửa Hàng",
+  "Airport flight": "Bay Sân Bay",
+  "Prison fine": "Phạt ra Tù",
+  "Wealth (Item)": "Phát Tài (Item)",
+  "Jackpot / Debt Crisis": "Độc Đắc / Khủng Hoảng Nợ",
+  "Tax Check": "Kiểm Tra Thuế",
+  "Big Spender": "Chi Tiêu Mạnh Tay",
+  "Dividend": "Chia Cổ Tức",
+  "Big Buyer": "Khách Mua Lớn",
+  "Aid the Poor": "Cứu Trợ Người Nghèo"
+};
+
+const TIER_VI = {
+  "Base": "Cơ bản",
+  "Color Set (×2)": "Đủ màu (×2)",
+  "1 House": "1 Nhà",
+  "2 Houses": "2 Nhà",
+  "Landmark": "Biểu tượng"
+};
+
+function localizeNoteVi(note) {
+  if (!note) return "";
+  if (NOTE_VI[note]) return NOTE_VI[note];
+  let m;
+  if ((m = note.match(/^Back Tax \((\d+) plots\)$/))) return `Truy Thu Thuế (${m[1]} ô đất)`;
+  if ((m = note.match(/^Spin × \$10 \(rolled (\d+)\)$/))) return `Quay × $10 (số ${m[1]})`;
+  if ((m = note.match(/^Q&A correct \((.+)\)$/))) return `Đúng Q&A (${m[1]})`;
+  if ((m = note.match(/^Auction won: (.+)$/))) return `Thắng đấu giá: ${m[1]}`;
+  if ((m = note.match(/^Bought (.+)$/))) return `Mua đất ${m[1]}`;
+  if ((m = note.match(/^Upgraded (.+)$/))) return `Nâng cấp ${m[1]}`;
+  if ((m = note.match(/^Sold building on (.+)$/))) return `Bán nhà ở ${m[1]}`;
+  if ((m = note.match(/^Mortgaged (.+)$/))) return `Thế chấp ${m[1]}`;
+  if ((m = note.match(/^Redeemed (.+)$/))) return `Chuộc đất ${m[1]}`;
+  if ((m = note.match(/^(.+) rent \((.+)\)$/))) return `Thuê ${m[1]} (${TIER_VI[m[2]] || m[2]})`;
+  return note;
+}
+
+// Localize standard English ledger strings for Vietnamese display without mutating stored room data.
+export function localizeLedgerLabel(label, lang = getLang()) {
+  if (lang !== "vi" || !label) return String(label || "");
+  const s = String(label);
+  let m;
+  if (s.startsWith("Undid: ")) return `Hoàn tác: ${localizeLedgerLabel(s.slice(7), "vi")}`;
+  if ((m = s.match(/^Game started · Each player received \$([\d,]+)$/))) {
+    return `Bắt đầu ván đấu · Mỗi người nhận $${m[1]}`;
+  }
+  if ((m = s.match(/^Rematch started · Each player received \$([\d,]+)$/))) {
+    return `Bắt đầu ván mới · Mỗi người nhận $${m[1]}`;
+  }
+  if (s.startsWith("Split: ")) return `Chia đôi: ${s.slice(7)}`;
+  if ((m = s.match(/^(.+) (collected|paid) \$([\d,]+) (from|to) each player(?: · (.+))?$/))) {
+    const verb = m[2] === "collected" ? "thu" : "trả";
+    const prep = m[2] === "collected" ? "từ" : "cho";
+    const note = m[5] ? ` · ${localizeNoteVi(m[5])}` : "";
+    return `${m[1]} ${verb} $${m[3]} ${prep} mỗi người${note}`;
+  }
+  if ((m = s.match(/^(.+) declared bankrupt to (.+) \(\$([\d,]+) transferred\)$/))) {
+    const cred = m[2] === "Bank" ? "Ngân hàng" : m[2];
+    return `${m[1]} phá sản → ${cred} (chuyển $${m[3]})`;
+  }
+  if ((m = s.match(/^(.+) → (.+) \$([\d,]+)(?: · (.+))?$/))) {
+    const from = m[1] === "Bank" ? "Ngân hàng" : m[1];
+    const to = m[2] === "Bank" ? "Ngân hàng" : m[2];
+    const note = m[4] ? ` · ${localizeNoteVi(m[4])}` : "";
+    return `${from} → ${to} $${m[3]}${note}`;
+  }
+  return s;
 }

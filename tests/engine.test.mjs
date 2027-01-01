@@ -7,6 +7,7 @@ import {
   EVENT_VI,
   ITEM_VI,
   localizeError,
+  localizeLedgerLabel,
   normSearch,
   QA_VI,
   resolveLocalizedQA,
@@ -29,6 +30,7 @@ import {
   getQuestionPool,
   normalizeRoom,
   placeBid,
+  resetGameForRematch,
   resetQAHistory,
   setActiveEvent,
   settleAuction,
@@ -264,4 +266,56 @@ test("Vietnamese localization covers 100% of cards, cities, rules, and all 116 Q
   // Diacritic-insensitive search & localized error helper
   assert.equal(normSearch("Đổi Đất — Xả Hàng").includes("doi dat"), true);
   assert.equal(localizeError("Minimum bid is $200.", "vi"), "Giá đấu tối thiểu là $200.");
+});
+
+test("resetGameForRematch resets balances/events/auction while preserving players, custom Q&A, and asked history", () => {
+  let room = makeSampleRoom();
+  room = applyTransfer(room, { from: "p1", to: "p2", amount: 500, note: "Trade" }, 2000);
+  room = declareBankruptcy(room, { debtorId: "p4", creditorId: "p2" }, 2100);
+  room = setActiveEvent(room, "rent-hike", 2200);
+  room = startAuction(room, "shanghai", 2300);
+  room = addCustomQuestion(room, { city: "Hanoi", q: "Test?", a: "A", b: "B", ans: "A" }, 2400);
+  room = drawQuestion(room, { playerId: "p1", rng: () => 0.1, now: 2500 });
+
+  const askedBefore = [...room.qa.askedIds];
+  const rematch = resetGameForRematch(room, 3000);
+
+  assert.equal(rematch.code, room.code);
+  assert.equal(rematch.activeEventId, "");
+  assert.equal(rematch.auction, null);
+  assert.equal(rematch.qa.current, null);
+  assert.deepEqual(rematch.qa.askedIds, askedBefore);
+  assert.equal(rematch.qa.customQuestions.length, 1);
+  assert.equal(rematch.ledger.length, 1);
+  for (const p of rematch.players) {
+    assert.equal(p.balance, STARTING_CASH);
+    assert.equal(p.bankrupt, false);
+  }
+});
+
+test("localizeLedgerLabel translates standard activity log entries cleanly for Vietnamese display", () => {
+  assert.equal(
+    localizeLedgerLabel("Bank → Minh $200 · Passed GO", "vi"),
+    "Ngân hàng → Minh $200 · Qua ô GO"
+  );
+  assert.equal(
+    localizeLedgerLabel("Undid: Minh → Bank $100 · Tax Check", "vi"),
+    "Hoàn tác: Minh → Ngân hàng $100 · Kiểm Tra Thuế"
+  );
+  assert.equal(
+    localizeLedgerLabel("Minh collected $50 from each player · Dividend", "vi"),
+    "Minh thu $50 từ mỗi người · Chia Cổ Tức"
+  );
+  assert.equal(
+    localizeLedgerLabel("An → Minh $800 · Shanghai rent (Landmark)", "vi"),
+    "An → Minh $800 · Thuê Shanghai (Biểu tượng)"
+  );
+  assert.equal(
+    localizeLedgerLabel("Rematch started · Each player received $2,000", "vi"),
+    "Bắt đầu ván mới · Mỗi người nhận $2,000"
+  );
+  assert.equal(
+    localizeLedgerLabel("Bank → Minh $200 · Passed GO", "en"),
+    "Bank → Minh $200 · Passed GO"
+  );
 });

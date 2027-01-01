@@ -25,6 +25,7 @@ import {
   getPlayer,
   getQuestionPool,
   placeBid,
+  resetGameForRematch,
   resetQAHistory,
   sanitizeRoomCode,
   setActiveEvent,
@@ -42,6 +43,7 @@ import {
   getLang,
   ITEM_VI,
   localizeError,
+  localizeLedgerLabel,
   normSearch,
   RENT_LEVEL_LABELS_VI,
   resolveLocalizedQA,
@@ -565,8 +567,21 @@ function renderBankTab(main) {
   const room = appState.room;
   const meId = activePlayerOrFirst();
   const me = getPlayer(room, meId);
+  const activePlayers = room.players.filter((p) => !p.bankrupt);
+  const winner = room.players.length >= 2 && activePlayers.length === 1 ? activePlayers[0] : null;
 
   main.innerHTML = `
+    ${winner ? `
+      <div class="winner-banner">
+        <span class="winner-kicker">★ ${esc(tr("winnerKicker"))}</span>
+        <h2>${esc(tr("winnerHeadline", { name: winner.name }))}</h2>
+        <p>${esc(tr("winnerSub"))}</p>
+        <button type="button" class="btn btn-full" id="btn-winner-rematch" style="background:#fff;color:var(--rust-dark);">
+          ${esc(tr("rematchBtn"))}
+        </button>
+      </div>
+    ` : ""}
+
     <div class="players-grid" id="players-grid">
       ${room.players.map((p) => {
         const col = COLOR_BY_ID[p.color] || COLOR_BY_ID.red;
@@ -602,6 +617,9 @@ function renderBankTab(main) {
       <div class="action-group">
         <div class="group-label chance"><span class="group-dot chance"></span>${esc(tr("groupChance"))}</div>
         <div class="chip-wrap">
+          <button type="button" class="chip chip-chance" id="btn-card-jackpot">${esc(tr("chipJackpot"))}</button>
+          <button type="button" class="chip chip-chance" id="btn-card-taxcheck">${esc(tr("chipTaxCheck"))}</button>
+          <button type="button" class="chip chip-chance" id="btn-card-bigspender">${esc(tr("chipBigSpender"))}</button>
           <button type="button" class="chip chip-chance" id="btn-card-dividend">${esc(tr("chipDividend"))}</button>
           <button type="button" class="chip chip-chance" id="btn-card-bigbuyer">${esc(tr("chipBigBuyer"))}</button>
           <button type="button" class="chip chip-chance" id="btn-card-robin">${esc(tr("chipRobin"))}</button>
@@ -619,7 +637,8 @@ function renderBankTab(main) {
         </div>
       </div>
 
-      <div class="action-group" style="display:flex;justify-content:flex-end;">
+      <div class="action-group" style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="chip" id="btn-rematch">${esc(tr("rematchBtn"))}</button>
         <button type="button" class="chip chip-danger" id="btn-bankrupt">${esc(tr("chipBankrupt"))}</button>
       </div>
     </div>
@@ -632,13 +651,17 @@ function renderBankTab(main) {
       <ul class="ledger-list">
         ${room.ledger.slice(0, 15).map((e) => `
           <li class="ledger-item ${e.undone ? "undone" : ""}">
-            <span>${esc(e.label)}</span>
+            <span>${esc(localizeLedgerLabel(e.label, appState.lang))}</span>
             <span class="ledger-time">${fmtTime(e.ts)}</span>
           </li>
         `).join("")}
       </ul>
     </div>
   `;
+
+  if (winner) {
+    main.querySelector("#btn-winner-rematch").onclick = openRematchModal;
+  }
 
   main.querySelectorAll(".player-card").forEach((card) => {
     card.onclick = () => {
@@ -680,6 +703,28 @@ function renderBankTab(main) {
     };
   });
 
+  main.querySelector("#btn-card-jackpot").onclick = async () => {
+    if (!meId) return showToast(tr("errNoActivePlayer"), "error");
+    const res = await runMutation(
+      (r) => applyTransfer(r, { from: BANK, to: meId, amount: 100, note: "Jackpot / Debt Crisis" }),
+      tr("toastJackpot")
+    );
+    if (res) playChime("coin");
+  };
+  main.querySelector("#btn-card-taxcheck").onclick = async () => {
+    if (!meId) return showToast(tr("errNoActivePlayer"), "error");
+    await runMutation(
+      (r) => applyTransfer(r, { from: meId, to: BANK, amount: 100, note: "Tax Check" }),
+      tr("toastTaxCheck")
+    );
+  };
+  main.querySelector("#btn-card-bigspender").onclick = async () => {
+    if (!meId) return showToast(tr("errNoActivePlayer"), "error");
+    await runMutation(
+      (r) => applyTransfer(r, { from: meId, to: BANK, amount: 200, note: "Big Spender" }),
+      tr("toastBigSpender")
+    );
+  };
   main.querySelector("#btn-card-wealth").onclick = async () => {
     if (!meId) return showToast(tr("errNoActivePlayer"), "error");
     const res = await runMutation(
@@ -695,6 +740,7 @@ function renderBankTab(main) {
   main.querySelector("#btn-card-aid").onclick = () => openExtremeTransferModal("poorest");
   main.querySelector("#btn-card-backtax").onclick = openBackTaxModal;
   main.querySelector("#btn-card-spin10").onclick = openSpin10Modal;
+  main.querySelector("#btn-rematch").onclick = openRematchModal;
   main.querySelector("#btn-bankrupt").onclick = openBankruptcyModal;
   main.querySelector("#btn-undo").onclick = () =>
     runMutation((r) => undoLastLedgerEntry(r), tr("toastUndid"));
@@ -1304,6 +1350,25 @@ function openSpin10Modal() {
         tr("toastPaidBank", { amt: n * 10 })
       );
       if (res) closeModal();
+    };
+  });
+}
+
+function openRematchModal() {
+  openModal(tr("rematchModalTitle"), `
+    <p style="margin-top:0;font-size:13.5px;color:var(--muted);">${tr("rematchModalDesc", { code: esc(appState.room.code) })}</p>
+    <div class="row">
+      <button type="button" class="btn btn-ghost" id="rm-cancel">${esc(tr("cancel"))}</button>
+      <button type="button" class="btn btn-primary" id="rm-go">${esc(tr("rematchConfirm"))}</button>
+    </div>
+  `, (body) => {
+    body.querySelector("#rm-cancel").onclick = closeModal;
+    body.querySelector("#rm-go").onclick = async () => {
+      const res = await runMutation((r) => resetGameForRematch(r), tr("toastRematch"));
+      if (res) {
+        playChime("coin");
+        closeModal();
+      }
     };
   });
 }

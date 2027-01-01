@@ -113,6 +113,29 @@ export function createRoom(code, playerSpecs, now = Date.now()) {
   };
 }
 
+export function resetGameForRematch(room, now = Date.now()) {
+  const next = cloneRoom(room);
+  next.activeEventId = "";
+  next.auction = null;
+  next.qa.current = null;
+  next.players = next.players.map((p) => ({
+    ...p,
+    balance: STARTING_CASH,
+    bankrupt: false
+  }));
+  next.ledger = [
+    {
+      id: `rematch-${now}`,
+      ts: now,
+      label: `Rematch started · Each player received $${STARTING_CASH.toLocaleString()}`,
+      deltas: {},
+      reversible: false
+    }
+  ];
+  next.updatedAt = now;
+  return next;
+}
+
 export function getPlayer(room, id) {
   return room.players.find((p) => p.id === id) || null;
 }
