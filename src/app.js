@@ -1013,10 +1013,41 @@ function renderRulesTab(main) {
   const filteredChance = CHANCE_CARDS.filter((c) => matchCard(c, CHANCE_VI[c.name]));
   const filteredItems = ITEM_CARDS.filter((c) => matchCard(c, ITEM_VI[c.name]));
 
-  const renderCardLi = (c, viEntry) => {
+  const RULE_TONES = [
+    "tone-turn", // 0: How a Turn Works (Example)
+    "",          // 1: Setup & Starting Cash
+    "",          // 2: Buying, Auctions & Rent
+    "tone-event",// 3: Special Zones & Prison
+    "tone-faq",  // 4: Function Areas (4 Decks)
+    "tone-turn", // 5: Building, Landmarks & Trading
+    "",          // 6: Raising Funds & Bankruptcy
+    "tone-faq",  // 7: Card & Rule Clarifications (FAQ)
+    "tone-turn"  // 8: Hardware & Speed-up Tips
+  ];
+
+  // Highlight short lead-in labels ("Immunity (Item):", "1. Before Spinning:") for fast scanning.
+  const renderRuleLi = (item) => {
+    const colon = item.indexOf(":");
+    if (colon > 0 && colon <= 56) {
+      const lead = item.slice(0, colon + 1);
+      const rest = item.slice(colon + 1);
+      return `<li><span class="rule-lead">${esc(lead)}</span>${esc(rest)}</li>`;
+    }
+    return `<li>${esc(item)}</li>`;
+  };
+
+  const renderCardTile = (c, viEntry, tag = "") => {
     const title = cardTitle(c.name, viEntry?.viName, appState.lang);
     const body = isVi && viEntry ? viEntry.text : c.text;
-    return `<li><strong>${esc(title)}:</strong> ${esc(body)}</li>`;
+    return `
+      <div class="rule-card">
+        <div class="rule-card-head">
+          <span class="rule-card-title">${esc(title)}</span>
+          ${tag ? `<span class="rule-card-tag">${esc(tag)}</span>` : ""}
+        </div>
+        <div class="rule-card-body">${esc(body)}</div>
+      </div>
+    `;
   };
 
   main.innerHTML = `
@@ -1025,32 +1056,32 @@ function renderRulesTab(main) {
     </div>
 
     ${filteredRules.map(({ sec, idx }) => `
-      <details class="rule-box" ${q || idx === 0 ? "open" : ""}>
-        <summary>${esc(sec.title)}</summary>
+      <details class="rule-box ${RULE_TONES[idx] || ""}" ${q || idx === 0 ? "open" : ""}>
+        <summary><span class="rule-sum-left"><span class="rule-dot"></span><span>${esc(sec.title)}</span></span></summary>
         <ul>
-          ${sec.items.map((item) => `<li>${esc(item)}</li>`).join("")}
+          ${sec.items.map(renderRuleLi).join("")}
         </ul>
       </details>
     `).join("")}
 
     ${filteredEvents.length ? `
-      <details class="rule-box" ${q ? "open" : ""}>
-        <summary>${esc(tr("eventCardsCount", { n: filteredEvents.length }))}</summary>
-        <ul>${filteredEvents.map((c) => renderCardLi(c, EVENT_VI[c.id])).join("")}</ul>
+      <details class="rule-box tone-event" ${q ? "open" : ""}>
+        <summary><span class="rule-sum-left"><span class="rule-dot"></span><span>${esc(tr("eventCardsCount", { n: filteredEvents.length }))}</span></span></summary>
+        <div class="rule-cards-list">${filteredEvents.map((c) => renderCardTile(c, EVENT_VI[c.id])).join("")}</div>
       </details>
     ` : ""}
 
     ${filteredChance.length ? `
-      <details class="rule-box" ${q ? "open" : ""}>
-        <summary>${esc(tr("chanceCardsCount", { n: filteredChance.length }))}</summary>
-        <ul>${filteredChance.map((c) => renderCardLi(c, CHANCE_VI[c.name])).join("")}</ul>
+      <details class="rule-box tone-chance" ${q ? "open" : ""}>
+        <summary><span class="rule-sum-left"><span class="rule-dot"></span><span>${esc(tr("chanceCardsCount", { n: filteredChance.length }))}</span></span></summary>
+        <div class="rule-cards-list">${filteredChance.map((c) => renderCardTile(c, CHANCE_VI[c.name])).join("")}</div>
       </details>
     ` : ""}
 
     ${filteredItems.length ? `
-      <details class="rule-box" ${q ? "open" : ""}>
-        <summary>${esc(tr("itemCardsCount", { n: filteredItems.length }))}</summary>
-        <ul>${filteredItems.map((c) => renderCardLi(c, ITEM_VI[c.name])).join("")}</ul>
+      <details class="rule-box tone-item" ${q ? "open" : ""}>
+        <summary><span class="rule-sum-left"><span class="rule-dot"></span><span>${esc(tr("itemCardsCount", { n: filteredItems.length }))}</span></span></summary>
+        <div class="rule-cards-list">${filteredItems.map((c) => renderCardTile(c, ITEM_VI[c.name], "×2")).join("")}</div>
       </details>
     ` : ""}
   `;
