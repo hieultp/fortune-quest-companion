@@ -139,5 +139,6 @@ export async function mutateRoom(code, updater, { forceLocal = false } = {}) {
   });
   if (validationErr) throw validationErr;
   if (!result.committed) throw new Error("Could not save update—please try again.");
+  if (!result.snapshot.exists()) throw new Error("Room no longer exists.");
   return normalizeRoom(result.snapshot.val());
 }
