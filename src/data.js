@@ -48,7 +48,7 @@ export const EVENT_CARDS = [
 export const CHANCE_CARDS = [
   { name: "Aid the Poor", text: "Give $200 to the poorest player." },
   { name: "Big Buyer", text: "Pay $50 to every other player." },
-  { name: "Big Spender", text: "Pay double cost for 1 Item Card." },
+  { name: "Big Spender", text: "Pay double cost ($200) for 1 Item Card (mandatory)." },
   { name: "Build Crew", text: "Upgrade one of your buildings 1 level (Max 3). Requires full unmortgaged color set." },
   { name: "Burglary", text: "Caught stealing. Go to Jail." },
   { name: "Charity Fund", text: "Spin once. Donate $10 × result to the bank." },
@@ -72,17 +72,17 @@ export const ITEM_CARDS = [
   { name: "Arrest", text: "Send a target player to Jail." },
   { name: "Back Tax", text: "A target player pays $50 for each property they own." },
   { name: "Build", text: "Choose one real estate plot, building level +2. Requires full unmortgaged color set." },
-  { name: "Clearance Sale", text: "Choose two adjacent cities. Their buildings -1 level." },
-  { name: "Demolish", text: "Degrade a target player's building 1 level." },
+  { name: "Clearance Sale", text: "Choose two adjacent cities. Their buildings -1 level (buildings only, down to Lvl 0; land ownership unchanged)." },
+  { name: "Demolish", text: "Degrade a target player's building 1 level (buildings only, down to Lvl 0; land ownership unchanged)." },
   { name: "Freeze", text: "A target player cannot move next turn." },
-  { name: "Immunity", text: "Cancel any negative effect 1 time. Also releases you from Prison immediately." },
-  { name: "Loot Item", text: "Take 1 Item Card from a target player." },
-  { name: "Lucky Turn", text: "Your left neighbor pays your rent this turn." },
-  { name: "Relocation", text: "Swap a property with its owner." },
+  { name: "Immunity", text: "Cancel any negative effect 1 time (playable reactively anytime; does not cancel normal rent). Also releases you from Prison immediately." },
+  { name: "Loot Item", text: "Take 1 random (face-down) Item Card from a target player." },
+  { name: "Lucky Turn", text: "Play before spinning: your left neighbor pays your rent this turn." },
+  { name: "Relocation", text: "Swap 1 of your properties with 1 of another player's (sell any buildings on those plots to Bank at half price first)." },
   { name: "Slowpoke", text: "A target player's spin results are 1 for next 2 turns." },
-  { name: "Spin Control", text: "Choose the number on the next spin." },
-  { name: "Split", text: "Combine your money with a target player and split the total with them." },
-  { name: "Swap", text: "Swap positions with another player." },
+  { name: "Spin Control", text: "Choose the number (1–6) on the next spin." },
+  { name: "Split", text: "Combine your money with a target player and split the total with them (odd $1 stays with card user)." },
+  { name: "Swap", text: "Play before spinning: swap positions with another player (not in Prison), then spin from your new spot." },
   { name: "Wealth", text: "Immediately receive $500." }
 ];
 
@@ -245,13 +245,23 @@ export const EXPANDED_QA = [
 
 export const ALL_QA = [...OFFICIAL_QA, ...EXPANDED_QA];
 
-// Concise official EGM01 rules reference (from 49.1EGM01.101)
+// Concise official EGM01 rules reference (from 49.1EGM01.101) + Turn Example & Card FAQ
 export const RULES_SECTIONS = [
+  {
+    title: "How a Turn Works (Example)",
+    items: [
+      "1. Before Spinning (Optional): You may play 1 secret Item card (max 1/turn, ONLY before spinning). Example: Minh holds his Split card for later.",
+      "2. Spin & Move: Spin the 1–6 steel-ball wheel → lands on 4. Move 4 spaces clockwise. (Passing or landing on GO immediately pays +$200 + 1 Item card.)",
+      "3. Resolve the Square: Unowned city (e.g. Shanghai $400) → buy at $400 OR decline for an immediate 50% open auction ($200 start). Opponent's city → pay rent (free if they forget before the next spin!). Function square → resolve Chance/Event/Item/Q&A. Special zone → Shop ($100), Airport ($150), or Prison.",
+      "4. Anytime Actions (Optional): Build/sell houses or Landmarks on full unmortgaged color sets, mortgage/redeem, or trade with other players.",
+      "5. End Turn: Play passes to the player on your left."
+    ]
+  },
   {
     title: "Setup & Starting Cash ($2,000)",
     items: [
       "Each player starts with $2,000 (5×$1, 1×$5, 2×$10, 1×$20, 3×$50, 3×$100, 3×$500) and 2 secret Item cards.",
-      "Shuffle Item, Chance, Event, and Q&A piles face down on the board; place 1 steel ball in the wheel.",
+      "Shuffle Item, Chance, Event, and Q&A piles face down on the board; place 1 steel ball in the 1–6 wheel.",
       "Spin to decide turn order: highest number goes first, then clockwise (to your left)."
     ]
   },
@@ -271,15 +281,15 @@ export const RULES_SECTIONS = [
       "Shop: pay $100 to draw 1 card from whichever of the 4 decks you choose.",
       "Airport: pay $150 to fly directly to any plot (direct trip—no GO reward).",
       "Desert Island (Prison): turn ends immediately. You can still collect rent, bid, build, mortgage & trade.",
-      "Escape Prison: (1) pay $50 at start of turn, (2) use an Immunity card, or (3) spin highest number (max 3 tries, then mandatory $50 fine and move on your 3rd spin)."
+      "Escape Prison: (1) pay $50 at start of turn, (2) use an Immunity card, or (3) spin a 6 (highest number on the 1–6 wheel; max 3 tries, then mandatory $50 fine and move on your 3rd spin)."
     ]
   },
   {
     title: "Function Areas (4 Card Decks)",
     items: [
       "Chance: resolve immediately, then return to bottom of pile.",
-      "Event: place face up; active until the next Event card appears.",
-      "Item: keep secret; max 1 Item card per turn, ONLY before the start of your turn.",
+      "Event: place face up; ongoing effects last until the next Event card appears.",
+      "Item: keep secret; max 1 Item card per turn, ONLY before the start of your turn (except Immunity).",
       "Q&A: correct answer wins $100 from Bank; wrong answer has no penalty."
     ]
   },
@@ -299,6 +309,19 @@ export const RULES_SECTIONS = [
       "Mortgage: sell all buildings on plot first, flip deed face down for mortgage value. Redeem for mortgage + 10%.",
       "Mortgaged plots collect no rent, but unmortgaged partner plots still keep doubled color-set rent.",
       "Bankruptcy to player: hand over mortgaged properties + Item cards (new owner redeems or pays 10%). Bankruptcy to Bank: return all plots (mortgages canceled) → immediate auction."
+    ]
+  },
+  {
+    title: "Card & Rule Clarifications (FAQ)",
+    items: [
+      "Immunity (Item): The ONE timing exception — playable reactively anytime to block a negative Item, Chance, or Event targeting you (or leave Prison). Does NOT block normal rent.",
+      "Build (+2) & Build Crew (+1): Free upgrade (capped at Level 3 Landmark) on a full unmortgaged color set; overrides even-building on the chosen plot.",
+      "Relocation (Item): Swap 1 of your plots with 1 opponent's plot (must own ≥1 plot). Any buildings on those plots are sold back to the Bank at half price by their original owner first.",
+      "Clearance Sale & Demolish vs. Earthquake/Demolition: Only affect buildings (never land ownership). Clearance Sale & Demolish can drop all the way to Lvl 0 (bare land); Earthquake & Demolition stop at Min 1. Adjacent cities = neighboring city plots along the board.",
+      "Loot Item (Item): Blind random draw — target fans their Item cards face down and you pick 1 (cannot target a player with 0 Item cards).",
+      "Swap & Lucky Turn (Item): Both played BEFORE spinning. Swap cannot target someone in Prison; you spin from your new spot without triggering it first. Lucky Turn acts as a pre-spin shield (left active neighbor pays rent if you owe any this turn).",
+      "Big Spender, Robin Hood & Aid the Poor: Big Spender costs $200 (2× Shop) for 1 Item card. Robin Hood & Aid the Poor check cash balance; ties are chosen by the drawer; if you are sole richest/poorest, target the next richest/poorest player.",
+      "Instant Events, Teleports & Take Back: Instant Events (Travel/Shopping/Lucky/Quiz Day, Earthquake, Snitch) fire once immediately, then stay face up replacing ongoing Events. Direct teleports & moving backwards (Take Back) never award GO."
     ]
   },
   {

@@ -1262,7 +1262,7 @@ function openSpin10Modal() {
     <div class="chip-wrap" style="margin:6px 0 12px 0;">
       ${[1, 2, 3, 4, 5, 6].map((n) => `<button type="button" class="chip s10-num" data-n="${n}">${n} ($${n * 10})</button>`).join("")}
     </div>
-    <input type="number" id="s10-custom" min="1" max="12" value="4" placeholder="${esc(tr("spinNumberPlaceholder"))}" />
+    <input type="number" id="s10-custom" min="1" max="6" value="4" placeholder="${esc(tr("spinNumberPlaceholder"))}" />
     <button type="button" class="btn btn-primary btn-full" id="s10-go" style="margin-top:10px;">${esc(tr("payBankBtn"))}</button>
   `, (body) => {
     const inp = body.querySelector("#s10-custom");

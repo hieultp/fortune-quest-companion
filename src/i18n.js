@@ -84,7 +84,7 @@ export const EVENT_VI = {
 export const CHANCE_VI = {
   "Aid the Poor": { viName: "Cứu Trợ Người Nghèo", text: "Chuyển $200 cho người chơi ít tiền nhất." },
   "Big Buyer": { viName: "Khách Mua Lớn", text: "Trả $50 cho mỗi người chơi khác." },
-  "Big Spender": { viName: "Chi Tiêu Mạnh Tay", text: "Trả gấp đôi chi phí ($200) để mua 1 thẻ Vật Phẩm (Item)." },
+  "Big Spender": { viName: "Chi Tiêu Mạnh Tay", text: "Trả gấp đôi chi phí ($200) để mua 1 thẻ Vật Phẩm (Item) — bắt buộc thực hiện." },
   "Build Crew": { viName: "Đội Xây Dựng", text: "Nâng cấp 1 công trình của bạn thêm 1 cấp (tối đa cấp 3). Cần sở hữu đủ bộ màu không thế chấp." },
   "Burglary": { viName: "Trộm Cắp", text: "Bị bắt quả tang ăn trộm. Vào Tù ngay lập tức." },
   "Charity Fund": { viName: "Quỹ Từ Thiện", text: "Quay 1 lần. Đóng góp $10 × số quay được cho Ngân hàng." },
@@ -108,26 +108,36 @@ export const ITEM_VI = {
   "Arrest": { viName: "Bắt Giữ", text: "Đưa một người chơi mục tiêu vào Tù (Đảo Hoang)." },
   "Back Tax": { viName: "Truy Thu Thuế", text: "Một người chơi mục tiêu phải trả $50 cho mỗi ô đất họ sở hữu." },
   "Build": { viName: "Xây Dựng (+2)", text: "Chọn 1 ô đất của bạn để tăng +2 cấp công trình. Cần sở hữu đủ bộ màu không thế chấp." },
-  "Clearance Sale": { viName: "Xả Hàng", text: "Chọn 2 thành phố liền kề nhau. Công trình trên cả 2 ô bị giảm 1 cấp." },
-  "Demolish": { viName: "Phá Hủy", text: "Giảm 1 cấp công trình của một người chơi mục tiêu." },
+  "Clearance Sale": { viName: "Xả Hàng", text: "Chọn 2 thành phố liền kề nhau. Công trình trên cả 2 ô bị giảm 1 cấp (chỉ giảm nhà/biểu tượng, về tối đa cấp 0; không mất đất)." },
+  "Demolish": { viName: "Phá Hủy", text: "Giảm 1 cấp công trình của một người chơi mục tiêu (chỉ giảm nhà/biểu tượng, về tối đa cấp 0; không mất đất)." },
   "Freeze": { viName: "Đóng Băng", text: "Một người chơi mục tiêu không thể di chuyển ở lượt tiếp theo." },
-  "Immunity": { viName: "Miễn Nhiễm", text: "Hủy bỏ 1 hiệu ứng bất lợi bất kỳ. Cũng dùng để ra Tù ngay lập tức." },
-  "Loot Item": { viName: "Cướp Vật Phẩm", text: "Lấy 1 thẻ Vật Phẩm (Item) từ một người chơi mục tiêu." },
-  "Lucky Turn": { viName: "Lượt May Mắn", text: "Người chơi ngồi bên trái sẽ trả tiền thuê thay bạn trong lượt này." },
-  "Relocation": { viName: "Đổi Đất", text: "Hoán đổi 1 ô đất với chủ sở hữu của ô đất đó." },
+  "Immunity": { viName: "Miễn Nhiễm", text: "Hủy bỏ 1 hiệu ứng bất lợi bất kỳ (được dùng phản công bất cứ lúc nào; không chặn tiền thuê thường). Cũng dùng để ra Tù ngay." },
+  "Loot Item": { viName: "Cướp Vật Phẩm", text: "Rút ngẫu nhiên (úp mặt) 1 thẻ Vật Phẩm (Item) từ tay một người chơi mục tiêu." },
+  "Lucky Turn": { viName: "Lượt May Mắn", text: "Dùng trước khi quay: người chơi ngồi bên trái sẽ trả tiền thuê thay bạn trong lượt này." },
+  "Relocation": { viName: "Đổi Đất", text: "Hoán đổi 1 ô đất của bạn với 1 ô đất của đối thủ (nếu có nhà trên đất, chủ cũ bán lại nhà cho Ngân hàng bằng nửa giá trước)." },
   "Slowpoke": { viName: "Rùa Bò", text: "Kết quả quay của một người chơi mục tiêu luôn là 1 trong 2 lượt kế tiếp." },
-  "Spin Control": { viName: "Điều Khiển Vòng Quay", text: "Tự chọn con số mong muốn cho lượt quay kế tiếp." },
-  "Split": { viName: "Chia Đôi Tiền", text: "Gộp tiền của bạn với 1 người chơi mục tiêu rồi chia đôi tổng số tiền." },
-  "Swap": { viName: "Hoán Đổi Vị Trí", text: "Đổi vị trí đứng trên bàn cờ với một người chơi khác." },
+  "Spin Control": { viName: "Điều Khiển Vòng Quay", text: "Tự chọn con số (1–6) mong muốn cho lượt quay kế tiếp." },
+  "Split": { viName: "Chia Đôi Tiền", text: "Gộp tiền của bạn với 1 người chơi mục tiêu rồi chia đôi tổng số tiền (nếu lẻ $1, người dùng thẻ giữ)." },
+  "Swap": { viName: "Hoán Đổi Vị Trí", text: "Dùng trước khi quay: đổi chỗ với người chơi khác (không ở trong Tù), sau đó quay đi từ vị trí mới." },
   "Wealth": { viName: "Phát Tài", text: "Nhận ngay $500 từ Ngân hàng." }
 };
 
 export const RULES_VI = [
   {
+    title: "Một Lượt Chơi Diễn Ra Như Thế Nào? (Ví Dụ)",
+    items: [
+      "1. Trước khi quay (Tùy chọn): Bạn có thể dùng 1 thẻ Vật Phẩm (Item) bí mật (tối đa 1 thẻ/lượt, CHỈ trước khi quay). Ví dụ: Minh quyết định giữ thẻ Split lại để dùng sau.",
+      "2. Quay bi & Di chuyển: Quay vòng bi số 1–6 → vào ô số 4. Đi 4 bước theo chiều kim đồng hồ. (Nếu đi qua hoặc dừng tại GO, bấm ngay Qua GO (+$200) và rút 1 thẻ Item.)",
+      "3. Xử lý ô dừng chân: Đất trống (vd: Shanghai $400) → mua $400 HOẶC từ chối để mở Đấu giá 50% (khởi điểm $200). Đất đối thủ → trả tiền thuê (nếu chủ quên đòi trước lượt quay tiếp theo thì được miễn phí!). Ô chức năng → rút Chance/Event/Item/Q&A. Ô đặc biệt → Cửa Hàng ($100), Sân Bay ($150) hoặc Đảo Hoang.",
+      "4. Thao tác bất cứ lúc nào (Tùy chọn): Xây/bán nhà hoặc Biểu tượng trên bộ màu đủ, thế chấp/chuộc đất, hoặc thương lượng giao dịch đất với người khác.",
+      "5. Kết thúc lượt: Chuyển lượt sang người ngồi bên trái bạn."
+    ]
+  },
+  {
     title: "Chuẩn bị & Tiền khởi điểm ($2,000)",
     items: [
       "Mỗi người chơi khởi đầu với $2,000 (5×$1, 1×$5, 2×$10, 1×$20, 3×$50, 3×$100, 3×$500) và 2 thẻ Vật Phẩm (Item) giữ bí mật.",
-      "Xáo riêng 4 chồng thẻ Item, Chance, Event, Q&A và đặt úp lên bàn cờ; thả 1 viên bi thép vào vòng quay.",
+      "Xáo riêng 4 chồng thẻ Item, Chance, Event, Q&A và đặt úp lên bàn cờ; thả 1 viên bi thép vào vòng quay 1–6.",
       "Quay chọn thứ tự lượt: người có số lớn nhất đi trước, sau đó xoay vòng sang bên trái (theo chiều kim đồng hồ)."
     ]
   },
@@ -147,7 +157,7 @@ export const RULES_VI = [
       "Cửa Hàng (Shop): trả $100 để chọn rút 1 thẻ bất kỳ từ 1 trong 4 chồng thẻ.",
       "Sân Bay (Airport): trả $150 để bay thẳng tới ô đất bất kỳ (bay thẳng — không nhận thưởng GO).",
       "Đảo Hoang (Nhà Tù): kết thúc lượt ngay lập tức. Khi ở tù vẫn được thu tiền thuê, đấu giá, xây/thế chấp & giao dịch đất.",
-      "Cách ra Tù: (1) nộp phạt $50 đầu lượt, (2) dùng thẻ Miễn Nhiễm (Immunity), hoặc (3) quay trúng số lớn nhất (tối đa 3 lượt, hết 3 lượt buộc nộp $50 và đi theo số vừa quay)."
+      "Cách ra Tù: (1) nộp phạt $50 đầu lượt, (2) dùng thẻ Miễn Nhiễm (Immunity), hoặc (3) quay trúng số 6 (số lớn nhất trên vòng 1–6; tối đa 3 lượt, hết 3 lượt buộc nộp $50 và đi theo số vừa quay)."
     ]
   },
   {
@@ -155,7 +165,7 @@ export const RULES_VI = [
     items: [
       "Cơ Hội (Chance): thực hiện hiệu ứng ngay lập tức, sau đó đặt lại xuống đáy chồng thẻ.",
       "Sự Kiện (Event): đặt ngửa lên bàn; hiệu ứng duy trì cho đến khi có thẻ Sự Kiện mới xuất hiện.",
-      "Vật Phẩm (Item): giữ kín trên tay; tối đa 1 thẻ mỗi lượt, và CHỈ được dùng trước khi bắt đầu lượt của bạn.",
+      "Vật Phẩm (Item): giữ kín trên tay; tối đa 1 thẻ mỗi lượt, và CHỈ được dùng trước khi bắt đầu lượt của bạn (trừ Immunity).",
       "Đố Vui (Q&A): trả lời đúng thưởng $100 từ Ngân hàng; trả lời sai không bị phạt."
     ]
   },
@@ -175,6 +185,19 @@ export const RULES_VI = [
       "Thế chấp: phải bán hết nhà trên ô đó trước, úp thẻ chủ quyền xuống để nhận tiền thế chấp. Chuộc lại = tiền thế chấp + 10%.",
       "Đất thế chấp không thu được tiền thuê, nhưng ô còn lại cùng màu (không thế chấp) vẫn giữ tiền thuê gấp đôi.",
       "Phá sản do nợ người chơi: chuyển hết đất thế chấp + thẻ Item (chủ mới chuộc ngay hoặc nộp 10%). Phá sản do nợ Ngân hàng: trả toàn bộ đất (xóa thế chấp) → đấu giá ngay lập tức."
+    ]
+  },
+  {
+    title: "Giải Đáp Luật & Thẻ Bài Hay Nhầm (FAQ)",
+    items: [
+      "Immunity (Miễn Nhiễm): Ngoại lệ DUY NHẤT về thời điểm dùng Item — được dùng phản công bất cứ lúc nào để chặn thẻ Item, Chance hoặc Event bất lợi nhắm vào bạn (hoặc ra Tù). KHÔNG chặn tiền thuê đất thông thường.",
+      "Build (+2) & Build Crew (+1): Nâng cấp miễn phí (tối đa Cấp 3 Biểu tượng) khi đã đủ bộ màu không thế chấp; được phép bỏ qua luật xây đều trên ô đất được chọn.",
+      "Relocation (Đổi Đất): Đổi 1 ô đất của bạn lấy 1 ô đất của đối thủ (phải đang sở hữu ít nhất 1 ô đất). Nếu ô đất có nhà, chủ cũ phải bán nhà về Ngân hàng bằng nửa giá trước.",
+      "Clearance Sale & Demolish vs. Earthquake/Demolition: Chỉ tác động lên công trình (không bao giờ mất quyền sở hữu đất). Clearance Sale & Demolish có thể hạ thẳng về Cấp 0 (đất trống); còn Earthquake & Demolition chỉ hạ tối thiểu về Cấp 1. Hai thành phố liền kề = hai ô thành phố kề nhau theo vòng bàn cờ.",
+      "Loot Item (Cướp Vật Phẩm): Rút mù ngẫu nhiên — mục tiêu xòe úp bài Item để bạn rút 1 lá (không được chọn người không có thẻ Item nào).",
+      "Swap & Lucky Turn (Item): Đều phải dùng TRƯỚC KHI QUAY. Swap không được đổi với người trong Tù; không kích hoạt ô vừa đổi tới mà quay đi ngay từ đó. Lucky Turn dùng như khiên đặt trước lượt (nếu vào đất đối thủ lượt đó thì người còn chơi bên trái trả tiền thuê thay).",
+      "Big Spender, Robin Hood & Aid the Poor: Big Spender bắt buộc trả $200 (gấp đôi giá Shop) lấy 1 thẻ Item. Robin Hood & Aid the Poor xét theo tiền mặt; hòa tiền thì người rút thẻ chọn; nếu chính bạn giàu/nghèo nhất thì nhắm tới người giàu/nghèo thứ nhì.",
+      "Thẻ Event tức thì, Bay thẳng & Take Back: Các thẻ Event kích hoạt tức thì (Travel/Shopping/Lucky/Quiz Day, Earthquake, Snitch) nổ 1 lần ngay khi rút, rồi đặt ngửa thay thế thẻ Event cũ. Mọi hiệu ứng bay/dịch chuyển thẳng và đi lùi (Take Back) đều KHÔNG nhận thưởng GO."
     ]
   },
   {
