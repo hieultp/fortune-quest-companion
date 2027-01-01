@@ -393,13 +393,14 @@ function renderTopbar() {
   if (ev) {
     banner.className = "event-banner";
     banner.innerHTML = `
-      <div style="display:flex;align-items:center;gap:8px;min-width:0;">
-        <span class="event-tag">${esc(tr("eventTag"))}</span>
-        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
-          <strong>${esc(ev.displayName)}:</strong> ${esc(ev.displayText)}
-        </span>
+      <div class="event-banner-top">
+        <div class="event-banner-title">
+          <span class="event-tag">${esc(tr("eventTag"))}</span>
+          <span>${esc(ev.displayName)}</span>
+        </div>
+        <span class="event-change-pill">${esc(tr("change"))}</span>
       </div>
-      <span style="font-size:12px;font-weight:800;color:#8c5a10;flex-shrink:0;">${esc(tr("change"))}</span>
+      <div class="event-action">${esc(ev.displayText)}</div>
     `;
   } else {
     banner.className = "event-banner empty";
@@ -1076,10 +1077,14 @@ function openEventModal() {
       <button type="button" class="btn btn-ghost btn-full ev-pick" data-ev="">${esc(tr("clearActiveEvent"))}</button>
       ${EVENT_CARDS.map((raw) => {
         const e = getEventInfo(raw);
+        const active = e.id === curId;
         return `
-          <button type="button" class="rent-row ev-pick ${e.id === curId ? "selected" : ""}" data-ev="${esc(e.id)}" style="text-align:left;flex-direction:column;align-items:flex-start;">
-            <strong>${esc(e.displayName)}</strong>
-            <span style="font-size:12.5px;color:var(--muted);">${esc(e.displayText)}</span>
+          <button type="button" class="ev-card-btn ev-pick ${active ? "selected" : ""}" data-ev="${esc(e.id)}">
+            <div class="ev-card-head">
+              <span>${esc(e.displayName)}</span>
+              ${active ? `<span class="event-tag">${esc(tr("eventActiveBadge"))}</span>` : ""}
+            </div>
+            <div class="ev-card-text">${esc(e.displayText)}</div>
           </button>
         `;
       }).join("")}
