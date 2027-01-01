@@ -597,15 +597,29 @@ function renderBankTab(main) {
         <button type="button" class="quick-btn neg" data-q="airport"><strong>${esc(tr("qAirport"))}</strong><span>-$150</span></button>
         <button type="button" class="quick-btn neg" data-q="jail"><strong>${esc(tr("qPrison"))}</strong><span>-$50</span></button>
       </div>
-      <div class="chip-wrap">
-        <button type="button" class="chip" id="btn-card-split">${esc(tr("chipSplit"))}</button>
-        <button type="button" class="chip" id="btn-card-dividend">${esc(tr("chipDividend"))}</button>
-        <button type="button" class="chip" id="btn-card-bigbuyer">${esc(tr("chipBigBuyer"))}</button>
-        <button type="button" class="chip" id="btn-card-robin">${esc(tr("chipRobin"))}</button>
-        <button type="button" class="chip" id="btn-card-aid">${esc(tr("chipAid"))}</button>
-        <button type="button" class="chip" id="btn-card-backtax">${esc(tr("chipBackTax"))}</button>
-        <button type="button" class="chip" id="btn-card-spin10">${esc(tr("chipSpin10"))}</button>
-        <button type="button" class="chip" id="btn-bankrupt" style="color:#9c2b1c;">${esc(tr("chipBankrupt"))}</button>
+
+      <div class="action-group">
+        <div class="group-label chance"><span class="group-dot chance"></span>${esc(tr("groupChance"))}</div>
+        <div class="chip-wrap">
+          <button type="button" class="chip chip-chance" id="btn-card-dividend">${esc(tr("chipDividend"))}</button>
+          <button type="button" class="chip chip-chance" id="btn-card-bigbuyer">${esc(tr("chipBigBuyer"))}</button>
+          <button type="button" class="chip chip-chance" id="btn-card-robin">${esc(tr("chipRobin"))}</button>
+          <button type="button" class="chip chip-chance" id="btn-card-aid">${esc(tr("chipAid"))}</button>
+          <button type="button" class="chip chip-chance" id="btn-card-spin10">${esc(tr("chipSpin10"))}</button>
+        </div>
+      </div>
+
+      <div class="action-group">
+        <div class="group-label item"><span class="group-dot item"></span>${esc(tr("groupItem"))}</div>
+        <div class="chip-wrap">
+          <button type="button" class="chip chip-item" id="btn-card-wealth">${esc(tr("chipWealth"))}</button>
+          <button type="button" class="chip chip-item" id="btn-card-split">${esc(tr("chipSplit"))}</button>
+          <button type="button" class="chip chip-item" id="btn-card-backtax">${esc(tr("chipBackTax"))}</button>
+        </div>
+      </div>
+
+      <div class="action-group" style="display:flex;justify-content:flex-end;">
+        <button type="button" class="chip chip-danger" id="btn-bankrupt">${esc(tr("chipBankrupt"))}</button>
       </div>
     </div>
 
@@ -665,6 +679,14 @@ function renderBankTab(main) {
     };
   });
 
+  main.querySelector("#btn-card-wealth").onclick = async () => {
+    if (!meId) return showToast(tr("errNoActivePlayer"), "error");
+    const res = await runMutation(
+      (r) => applyTransfer(r, { from: BANK, to: meId, amount: 500, note: "Wealth (Item)" }),
+      tr("toastWealth")
+    );
+    if (res) playChime("coin");
+  };
   main.querySelector("#btn-card-split").onclick = openSplitModal;
   main.querySelector("#btn-card-dividend").onclick = () => openEveryoneModal("collect", 50, "Dividend");
   main.querySelector("#btn-card-bigbuyer").onclick = () => openEveryoneModal("pay", 50, "Big Buyer");
