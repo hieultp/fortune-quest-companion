@@ -10,6 +10,7 @@ import {
 } from "./data.js";
 import {
   addCustomQuestion,
+  addPlayerToRoom,
   answerQuestion,
   applyEveryoneTransfer,
   applySplit,
@@ -25,6 +26,7 @@ import {
   getPlayer,
   getQuestionPool,
   placeBid,
+  removePlayerFromRoom,
   resetGameForRematch,
   resetQAHistory,
   sanitizeRoomCode,
@@ -288,13 +290,19 @@ async function enterRoom(code, myPlayerId = "", forceLocal = false, initialRoom 
         leaveRoom();
         return;
       }
-      // Play a pleasant chime when *your* balance increases from another phone!
+      // If this phone's selected player was removed by someone, fall back cleanly to Banker.
       if (appState.myPlayerId) {
         const me = getPlayer(room, appState.myPlayerId);
-        if (me && appState.lastBalance !== null && me.balance > appState.lastBalance) {
-          playChime("coin");
+        if (!me) {
+          appState.myPlayerId = "";
+          appState.lastBalance = null;
+          saveSession({ code, myPlayerId: "", forceLocal });
+        } else {
+          if (appState.lastBalance !== null && me.balance > appState.lastBalance) {
+            playChime("coin");
+          }
+          appState.lastBalance = me.balance;
         }
-        appState.lastBalance = me ? me.balance : null;
       }
       appState.room = room;
       render();
@@ -638,7 +646,10 @@ function renderBankTab(main) {
       </div>
 
       <div class="action-group" style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-        <button type="button" class="chip" id="btn-rematch">${esc(tr("rematchBtn"))}</button>
+        <div class="chip-wrap">
+          <button type="button" class="chip" id="btn-manage-players">${esc(tr("managePlayersBtn"))}</button>
+          <button type="button" class="chip" id="btn-rematch">${esc(tr("rematchBtn"))}</button>
+        </div>
         <button type="button" class="chip chip-danger" id="btn-bankrupt">${esc(tr("chipBankrupt"))}</button>
       </div>
     </div>
@@ -740,6 +751,7 @@ function renderBankTab(main) {
   main.querySelector("#btn-card-aid").onclick = () => openExtremeTransferModal("poorest");
   main.querySelector("#btn-card-backtax").onclick = openBackTaxModal;
   main.querySelector("#btn-card-spin10").onclick = openSpin10Modal;
+  main.querySelector("#btn-manage-players").onclick = openPlayersModal;
   main.querySelector("#btn-rematch").onclick = openRematchModal;
   main.querySelector("#btn-bankrupt").onclick = openBankruptcyModal;
   main.querySelector("#btn-undo").onclick = () =>
@@ -1100,8 +1112,12 @@ function openIdentityModal() {
       <button type="button" class="btn btn-ghost btn-full id-pick" data-pid="">
         ${esc(tr("bankerScreen"))}
       </button>
+      <button type="button" class="btn btn-teal btn-full" id="id-manage-players" style="margin-top:4px;">
+        ${esc(tr("managePlayersTitle"))}
+      </button>
     </div>
   `, (body) => {
+    body.querySelector("#id-manage-players").onclick = openPlayersModal;
     body.querySelectorAll(".id-pick").forEach((btn) => {
       btn.onclick = () => {
         appState.myPlayerId = btn.dataset.pid;
@@ -1351,6 +1367,100 @@ function openSpin10Modal() {
       );
       if (res) closeModal();
     };
+  });
+}
+
+function openPlayersModal() {
+  const room = appState.room;
+  if (!room) return;
+  const usedColors = new Set(room.players.map((p) => p.color));
+  const freeColors = FLAG_COLORS.filter((c) => !usedColors.has(c.id));
+  const canRemove = room.players.length > 2;
+
+  openModal(tr("managePlayersTitle"), `
+    <p style="margin-top:0;font-size:13px;color:var(--muted);">${esc(tr("managePlayersDesc"))}</p>
+    <div style="display:grid;gap:7px;margin-bottom:14px;">
+      ${room.players.map((p) => {
+        const col = COLOR_BY_ID[p.color] || COLOR_BY_ID.red;
+        return `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;background:var(--cream);border:1.5px solid var(--border);border-left:5px solid ${col.hex};border-radius:10px;">
+            <div style="min-width:0;">
+              <div style="font-weight:700;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(p.name)}</div>
+              <div style="font-size:12px;color:var(--muted);">${fmtMoney(p.balance)}${p.bankrupt ? ` · ${esc(tr("bankruptLabel"))}` : ""}</div>
+            </div>
+            <button type="button" class="btn btn-danger btn-sm rm-player" data-pid="${esc(p.id)}" data-name="${esc(p.name)}" ${canRemove ? "" : "disabled"}>
+              ${esc(tr("removePlayerBtn"))}
+            </button>
+          </div>
+        `;
+      }).join("")}
+      ${canRemove ? "" : `<div style="font-size:12px;color:var(--muted);text-align:center;">${esc(tr("minTwoPlayersNote"))}</div>`}
+    </div>
+
+    ${freeColors.length ? `
+      <div style="border-top:1px solid var(--border);padding-top:12px;">
+        <div class="panel-title" style="margin-bottom:6px;">${esc(tr("addPlayerHeader"))}</div>
+        <label class="field-label" style="margin-top:0;">${esc(tr("playerNameLabel"))}</label>
+        <input type="text" id="add-p-name" maxlength="24" placeholder="${esc(tr("playerDefault", { n: room.players.length + 1 }))}" />
+        <label class="field-label">${esc(tr("flagColorLabel"))}</label>
+        <div class="chip-wrap" id="add-p-colors" style="margin-bottom:12px;">
+          ${freeColors.map((c, idx) => {
+            const label = appState.lang === "vi" ? COLOR_VI[c.id] : c.label;
+            return `
+              <button type="button" class="chip add-col-pick ${idx === 0 ? "active" : ""}" data-color="${esc(c.id)}" style="display:inline-flex;align-items:center;gap:6px;">
+                <span class="flag-dot" style="background:${c.hex};border:1px solid rgba(255,255,255,0.6);"></span>
+                ${esc(label)}
+              </button>
+            `;
+          }).join("")}
+        </div>
+        <button type="button" class="btn btn-primary btn-full" id="add-p-go">${esc(tr("addPlayerConfirm"))}</button>
+      </div>
+    ` : `<div class="mode-banner" style="margin:0;">${esc(tr("roomFullNote"))}</div>`}
+  `, (body) => {
+    body.querySelectorAll(".rm-player").forEach((btn) => {
+      btn.onclick = async () => {
+        const pid = btn.dataset.pid;
+        const pname = btn.dataset.name;
+        const res = await runMutation(
+          (r) => removePlayerFromRoom(r, pid),
+          tr("toastPlayerRemoved", { name: pname })
+        );
+        if (res) {
+          if (appState.myPlayerId === pid) {
+            appState.myPlayerId = "";
+            appState.lastBalance = null;
+            saveSession({ code: appState.roomCode, myPlayerId: "", forceLocal: appState.forceLocal });
+            render();
+          }
+          openPlayersModal();
+        }
+      };
+    });
+
+    if (freeColors.length) {
+      let chosenColor = freeColors[0].id;
+      body.querySelectorAll(".add-col-pick").forEach((btn) => {
+        btn.onclick = () => {
+          chosenColor = btn.dataset.color;
+          body.querySelectorAll(".add-col-pick").forEach((b) =>
+            b.classList.toggle("active", b === btn)
+          );
+        };
+      });
+      body.querySelector("#add-p-go").onclick = async () => {
+        const rawName = body.querySelector("#add-p-name").value.trim();
+        const name = rawName || tr("playerDefault", { n: appState.room.players.length + 1 });
+        const res = await runMutation(
+          (r) => addPlayerToRoom(r, { name, color: chosenColor }),
+          tr("toastPlayerAdded", { name })
+        );
+        if (res) {
+          playChime("coin");
+          openPlayersModal();
+        }
+      };
+    }
   });
 }
 

@@ -447,6 +447,18 @@ const UI = {
     chipSpin10: "Spin × $10",
     chipBankrupt: "Bankruptcy",
     rematchBtn: "↻ Rematch",
+    managePlayersBtn: "± Players",
+    managePlayersTitle: "Manage Players (2–4)",
+    managePlayersDesc: "Add a late friend ($2,000 start) or remove someone from this room anytime.",
+    removePlayerBtn: "Remove",
+    minTwoPlayersNote: "Minimum 2 players required in a room.",
+    addPlayerHeader: "Add Player",
+    playerNameLabel: "Player Name",
+    flagColorLabel: "Flag Color",
+    addPlayerConfirm: "+ Add Player ($2,000)",
+    roomFullNote: "Room is full (4 / 4 players).",
+    toastPlayerAdded: "Added {name} ($2,000)!",
+    toastPlayerRemoved: "Removed {name} from room.",
     winnerKicker: "Fortune Quest Champion",
     winnerHeadline: "{name} wins the game!",
     winnerSub: "All other players are bankrupt. Ready for round 2?",
@@ -658,6 +670,18 @@ const UI = {
     chipSpin10: "Quay × $10",
     chipBankrupt: "Phá sản",
     rematchBtn: "↻ Ván mới",
+    managePlayersBtn: "± Người chơi",
+    managePlayersTitle: "Quản lý người chơi (2–4)",
+    managePlayersDesc: "Thêm bạn vào sau (khởi đầu $2,000) hoặc xóa người chơi khỏi phòng bất cứ lúc nào.",
+    removePlayerBtn: "Xóa",
+    minTwoPlayersNote: "Phòng cần tối thiểu 2 người chơi.",
+    addPlayerHeader: "Thêm người chơi mới",
+    playerNameLabel: "Tên người chơi",
+    flagColorLabel: "Màu cờ",
+    addPlayerConfirm: "+ Thêm người chơi ($2,000)",
+    roomFullNote: "Phòng đã đủ tối đa 4 / 4 người chơi.",
+    toastPlayerAdded: "Đã thêm {name} ($2,000)!",
+    toastPlayerRemoved: "Đã xóa {name} khỏi phòng.",
     winnerKicker: "Nhà Vô Địch Fortune Quest",
     winnerHeadline: "{name} đã chiến thắng!",
     winnerSub: "Tất cả đối thủ đã phá sản. Làm thêm ván nữa chứ?",
@@ -846,6 +870,11 @@ export function localizeError(msg, lang = getLang()) {
   if (msg.includes("Debtor and creditor cannot be the same")) return "Người phá sản và chủ nợ không thể là cùng một người.";
   if (msg.includes("Choose two different players")) return "Hãy chọn 2 người chơi khác nhau.";
   if (msg.includes("Room no longer exists")) return "Phòng không còn tồn tại.";
+  if (msg.includes("maximum 4 players")) return "Phòng đã đủ tối đa 4 người chơi.";
+  if (msg.includes("At least 2 players")) return "Phòng cần tối thiểu 2 người chơi.";
+  if (msg.includes("Player needs a name")) return "Hãy nhập tên người chơi.";
+  if (msg.includes("Duplicate flag color")) return "Màu cờ này đã có người chọn.";
+  if (msg.includes("removing the high bidder")) return "Hãy chốt hoặc hủy phiên đấu giá trước khi xóa người đang trả giá cao nhất.";
   return msg;
 }
 
@@ -899,6 +928,12 @@ export function localizeLedgerLabel(label, lang = getLang()) {
   }
   if ((m = s.match(/^Rematch started · Each player received \$([\d,]+)$/))) {
     return `Bắt đầu ván mới · Mỗi người nhận $${m[1]}`;
+  }
+  if ((m = s.match(/^(.+) joined the room \(\$([\d,]+)\)$/))) {
+    return `${m[1]} tham gia phòng ($${m[2]})`;
+  }
+  if ((m = s.match(/^(.+) left the room$/))) {
+    return `${m[1]} đã rời phòng`;
   }
   if (s.startsWith("Split: ")) return `Chia đôi: ${s.slice(7)}`;
   if ((m = s.match(/^(.+) (collected|paid) \$([\d,]+) (from|to) each player(?: · (.+))?$/))) {

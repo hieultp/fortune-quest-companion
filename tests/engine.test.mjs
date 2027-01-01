@@ -15,6 +15,7 @@ import {
 } from "../src/i18n.js";
 import {
   addCustomQuestion,
+  addPlayerToRoom,
   answerQuestion,
   applyEveryoneTransfer,
   applySplit,
@@ -30,6 +31,7 @@ import {
   getQuestionPool,
   normalizeRoom,
   placeBid,
+  removePlayerFromRoom,
   resetGameForRematch,
   resetQAHistory,
   setActiveEvent,
@@ -318,4 +320,47 @@ test("localizeLedgerLabel translates standard activity log entries cleanly for V
     localizeLedgerLabel("Bank → Minh $200 · Passed GO", "en"),
     "Bank → Minh $200 · Passed GO"
   );
+  assert.equal(
+    localizeLedgerLabel("Linh joined the room ($2,000)", "vi"),
+    "Linh tham gia phòng ($2,000)"
+  );
+  assert.equal(
+    localizeLedgerLabel("Bob left the room", "vi"),
+    "Bob đã rời phòng"
+  );
+});
+
+test("addPlayerToRoom and removePlayerFromRoom enforce 2-4 limits, unique colors, auction guard, and undo safety", () => {
+  let room = createRoom("K7MP", [
+    { name: "Alice", color: "red" },
+    { name: "Bob", color: "yellow" }
+  ], 1000);
+
+  // Cannot go below 2 players
+  assert.throws(() => removePlayerFromRoom(room, "p2"), /At least 2 players/);
+
+  // Add 3rd and 4th players (auto-color + explicit color)
+  room = addPlayerToRoom(room, { name: "Cara" }, 2000, () => 0.25);
+  assert.equal(room.players.length, 3);
+  assert.equal(room.players[2].color, "blue");
+  assert.equal(room.players[2].balance, STARTING_CASH);
+  assert.ok(room.players[2].id.length <= 16);
+
+  assert.throws(() => addPlayerToRoom(room, { name: "Dup", color: "red" }), /Duplicate flag color/);
+  room = addPlayerToRoom(room, { name: "Dan", color: "green" }, 2100, () => 0.5);
+  assert.equal(room.players.length, 4);
+  assert.throws(() => addPlayerToRoom(room, { name: "Extra" }), /maximum 4 players/);
+
+  // Cannot remove high bidder of an active auction
+  room = startAuction(room, "shanghai", 2200);
+  room = placeBid(room, { bidderId: room.players[3].id, amount: 200 }, 2300);
+  assert.throws(() => removePlayerFromRoom(room, room.players[3].id), /high bidder/);
+  room = settleAuction(room, { cancel: true }, 2400);
+
+  // Transfer involving Bob -> remove Bob -> Bob's transfer becomes non-reversible (no free money on Undo!)
+  room = applyTransfer(room, { from: "p1", to: "p2", amount: 300 }, 2500);
+  room = removePlayerFromRoom(room, "p2", 2600);
+  assert.equal(room.players.length, 3);
+  assert.equal(getPlayer(room, "p2"), null);
+  assert.throws(() => undoLastLedgerEntry(room, 2700), /Nothing to undo/);
 });

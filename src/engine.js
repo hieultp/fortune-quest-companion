@@ -136,6 +136,78 @@ export function resetGameForRematch(room, now = Date.now()) {
   return next;
 }
 
+export function addPlayerToRoom(room, { name, color } = {}, now = Date.now(), rng = Math.random) {
+  const next = cloneRoom(room);
+  if (next.players.length >= 4) {
+    throw new Error("Room already has the maximum 4 players.");
+  }
+  const cleanName = String(name || "").trim().slice(0, 24);
+  if (!cleanName) throw new Error("Player needs a name.");
+
+  const usedColors = new Set(next.players.map((p) => p.color));
+  const allColors = ["red", "yellow", "blue", "green"];
+  const chosenColor = color ? String(color) : allColors.find((c) => !usedColors.has(c));
+  if (!allColors.includes(chosenColor)) throw new Error(`Invalid flag color: ${chosenColor}`);
+  if (usedColors.has(chosenColor)) throw new Error(`Duplicate flag color: ${chosenColor}`);
+
+  // Unique short ID (<= 12 chars, satisfies Firebase rules) that never collides with removed players.
+  const id = `p${now.toString(36).slice(-5)}${Math.floor(rng() * 1296).toString(36)}`;
+  next.players.push({
+    id,
+    name: cleanName,
+    color: chosenColor,
+    balance: STARTING_CASH,
+    bankrupt: false
+  });
+  next.ledger = [
+    {
+      id: makeId("join", now, rng),
+      ts: now,
+      label: `${cleanName} joined the room ($${STARTING_CASH.toLocaleString()})`,
+      deltas: {},
+      reversible: false
+    },
+    ...next.ledger
+  ].slice(0, MAX_LEDGER);
+  next.updatedAt = now;
+  return next;
+}
+
+export function removePlayerFromRoom(room, playerId, now = Date.now(), rng = Math.random) {
+  const next = cloneRoom(room);
+  if (next.players.length <= 2) {
+    throw new Error("At least 2 players are required.");
+  }
+  const target = getPlayer(next, playerId);
+  if (!target) throw new Error("Player not found.");
+  if (next.auction && next.auction.bidderId === playerId) {
+    throw new Error("Settle or cancel the active auction before removing the high bidder.");
+  }
+
+  next.players = next.players.filter((p) => p.id !== playerId);
+  if (next.qa.current && next.qa.current.playerId === playerId) {
+    next.qa.current.playerId = "";
+  }
+  // Prevent undoing past transfers involving a removed player (avoids creating/destroying money).
+  next.ledger = next.ledger.map((e) =>
+    e.reversible && e.deltas && Object.prototype.hasOwnProperty.call(e.deltas, playerId)
+      ? { ...e, reversible: false }
+      : e
+  );
+  next.ledger = [
+    {
+      id: makeId("leave", now, rng),
+      ts: now,
+      label: `${target.name} left the room`,
+      deltas: {},
+      reversible: false
+    },
+    ...next.ledger
+  ].slice(0, MAX_LEDGER);
+  next.updatedAt = now;
+  return next;
+}
+
 export function getPlayer(room, id) {
   return room.players.find((p) => p.id === id) || null;
 }
