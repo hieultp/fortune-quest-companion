@@ -249,7 +249,7 @@ async function runMutation(updater, successMsg = "") {
 }
 
 // --- Room Connection Lifecycle ---
-async function enterRoom(code, myPlayerId = "", forceLocal = false) {
+async function enterRoom(code, myPlayerId = "", forceLocal = false, initialRoom = null) {
   if (appState.unsub) {
     appState.unsub();
     appState.unsub = null;
@@ -257,7 +257,16 @@ async function enterRoom(code, myPlayerId = "", forceLocal = false) {
   appState.roomCode = code;
   appState.myPlayerId = myPlayerId;
   appState.forceLocal = forceLocal;
-  appState.lastBalance = null;
+
+  // Populate room immediately so QR/identity modals never race Firebase's async onValue callback.
+  if (initialRoom) {
+    appState.room = initialRoom;
+    const me = myPlayerId ? getPlayer(initialRoom, myPlayerId) : null;
+    appState.lastBalance = me ? me.balance : null;
+    render();
+  } else {
+    appState.lastBalance = null;
+  }
 
   const url = new URL(window.location.href);
   url.searchParams.set("room", code);
@@ -499,9 +508,12 @@ function renderLobby(main) {
         render();
         return;
       }
-      await enterRoom(prev.code, prev.myPlayerId || "", Boolean(prev.forceLocal));
+      await enterRoom(prev.code, prev.myPlayerId || "", Boolean(prev.forceLocal), found);
     };
   }
+
+  const joinBtn = main.querySelector("#btn-join");
+  const createBtn = main.querySelector("#btn-create");
 
   async function doJoin(rawCode) {
     const code = sanitizeRoomCode(rawCode);
@@ -509,22 +521,26 @@ function renderLobby(main) {
       showToast(tr("errCodeShort"), "error");
       return;
     }
+    joinBtn.disabled = true;
     try {
       const found = await fetchRoom(code);
       if (!found) {
         showToast(tr("errRoomNotFound", { code }), "error");
         return;
       }
-      await enterRoom(code, "", getSyncMode() === "local");
+      await enterRoom(code, "", getSyncMode() === "local", found);
       openIdentityModal();
     } catch (err) {
       showToast(localizeError(err.message, appState.lang) || tr("errJoin"), "error");
+    } finally {
+      joinBtn.disabled = false;
     }
   }
 
-  main.querySelector("#btn-join").onclick = () => doJoin(main.querySelector("#join-code").value);
+  joinBtn.onclick = () => doJoin(main.querySelector("#join-code").value);
 
-  main.querySelector("#btn-create").onclick = async () => {
+  createBtn.onclick = async () => {
+    createBtn.disabled = true;
     try {
       const specs = Array.from({ length: appState.lobbyCount }, (_, i) => ({
         name: (appState.lobbyNames[i] ?? tr("playerDefault", { n: i + 1 })).trim() || tr("playerDefault", { n: i + 1 }),
@@ -533,10 +549,12 @@ function renderLobby(main) {
       const code = generateRoomCode();
       const room = createRoom(code, specs);
       const res = await createRoomInStore(room);
-      await enterRoom(code, "p1", res.mode === "local");
+      await enterRoom(code, "p1", res.mode === "local", res.room);
       openQrModal();
     } catch (err) {
       showToast(localizeError(err.message, appState.lang) || tr("errCreate"), "error");
+    } finally {
+      createBtn.disabled = false;
     }
   };
 }
@@ -969,7 +987,8 @@ function renderRulesTab(main) {
 
 // --- Modals ---
 function openQrModal() {
-  const code = appState.room.code;
+  const code = appState.room?.code || appState.roomCode;
+  if (!code) return;
   const shareUrl = getRoomUrl(code);
   const isLocal = appState.forceLocal || !isFirebaseConfigured();
 
@@ -995,6 +1014,7 @@ function openQrModal() {
 
 function openIdentityModal() {
   const room = appState.room;
+  if (!room) return;
   openModal(tr("whoAreYou"), `
     <p style="margin-top:0;font-size:13.5px;color:var(--muted);">${esc(tr("whoDesc"))}</p>
     <div style="display:grid;gap:8px;">
@@ -1449,7 +1469,7 @@ async function boot() {
       if (found) {
         const prev = loadSession();
         const savedId = prev && prev.code === urlCode ? (prev.myPlayerId || "") : "";
-        await enterRoom(urlCode, savedId, getSyncMode() === "local");
+        await enterRoom(urlCode, savedId, getSyncMode() === "local", found);
         if (!savedId) openIdentityModal();
       } else {
         showToast(tr("errRoomNotFound", { code: urlCode }), "error");
