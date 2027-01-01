@@ -417,6 +417,7 @@ export function drawQuestion(room, { playerId = "", rng = Math.random, now = Dat
   next.qa.current = {
     id: picked.id,
     official: Boolean(picked.official),
+    swapped: shouldSwap,
     city: picked.city,
     landmark: picked.landmark || "",
     q: picked.q,

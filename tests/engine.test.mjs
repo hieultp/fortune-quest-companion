@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ALL_QA, CITIES, EVENT_CARDS, EXPANDED_QA, OFFICIAL_QA, STARTING_CASH } from "../src/data.js";
+import { ALL_QA, CHANCE_CARDS, CITIES, EVENT_CARDS, EXPANDED_QA, ITEM_CARDS, OFFICIAL_QA, RULES_SECTIONS, STARTING_CASH } from "../src/data.js";
+import {
+  CHANCE_VI,
+  CITY_VI,
+  EVENT_VI,
+  ITEM_VI,
+  localizeError,
+  normSearch,
+  QA_VI,
+  resolveLocalizedQA,
+  RULES_VI
+} from "../src/i18n.js";
 import {
   addCustomQuestion,
   answerQuestion,
@@ -210,4 +221,47 @@ test("normalizeRoom restores Firebase-stripped empty arrays and object maps", ()
   assert.equal(Array.isArray(norm.qa.customQuestions), true);
   assert.equal(norm.activeEventId, "");
   assert.equal(generateRoomCode(() => 0).length, 4);
+});
+
+test("Vietnamese localization covers 100% of cards, cities, rules, and all 116 Q&A + keeps swapped A/B synced", () => {
+  for (const c of CITIES) {
+    assert.ok(CITY_VI[c.id]?.landmark && CITY_VI[c.id]?.group, `Missing CITY_VI for ${c.id}`);
+  }
+  for (const e of EVENT_CARDS) {
+    assert.ok(EVENT_VI[e.id]?.viName && EVENT_VI[e.id]?.text, `Missing EVENT_VI for ${e.id}`);
+  }
+  for (const c of CHANCE_CARDS) {
+    assert.ok(CHANCE_VI[c.name]?.viName && CHANCE_VI[c.name]?.text, `Missing CHANCE_VI for ${c.name}`);
+  }
+  for (const it of ITEM_CARDS) {
+    assert.ok(ITEM_VI[it.name]?.viName && ITEM_VI[it.name]?.text, `Missing ITEM_VI for ${it.name}`);
+  }
+  assert.equal(RULES_VI.length, RULES_SECTIONS.length);
+  assert.equal(Object.keys(QA_VI).length, ALL_QA.length);
+  for (const q of ALL_QA) {
+    const vi = QA_VI[q.id];
+    assert.ok(vi && vi.q && vi.a && vi.b && vi.fact && vi.city && vi.landmark, `Missing QA_VI fields for ${q.id}`);
+  }
+
+  // Verify drawQuestion persists `swapped` and resolveLocalizedQA keeps A/B aligned on both EN and VI phones
+  let room = toggleOfficialQA(makeSampleRoom(), false, 1500);
+  // rng sequence: pick index 0 (exp-01), then 0.2 (<0.5 -> swapped = true)
+  const seqSwap = [0, 0.2];
+  let idx = 0;
+  room = drawQuestion(room, { playerId: "p1", rng: () => seqSwap[idx++], now: 2000 });
+  assert.equal(room.qa.current.id, "exp-01");
+  assert.equal(room.qa.current.swapped, true);
+  assert.equal(room.qa.current.ans, "B");
+  const viSwapped = resolveLocalizedQA(room.qa.current, "vi");
+  assert.equal(viSwapped.b, QA_VI["exp-01"].a, "Swapped VI answer B must hold the correct option (original a)");
+  assert.equal(viSwapped.a, QA_VI["exp-01"].b, "Swapped VI option A must hold original b");
+
+  // Backward-compatible legacy room without `swapped` field
+  const legacyCur = { ...room.qa.current };
+  delete legacyCur.swapped;
+  assert.equal(resolveLocalizedQA(legacyCur, "vi").b, QA_VI["exp-01"].a);
+
+  // Diacritic-insensitive search & localized error helper
+  assert.equal(normSearch("Đổi Đất — Xả Hàng").includes("doi dat"), true);
+  assert.equal(localizeError("Minimum bid is $200.", "vi"), "Giá đấu tối thiểu là $200.");
 });

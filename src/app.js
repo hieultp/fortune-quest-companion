@@ -33,6 +33,22 @@ import {
   toggleOfficialQA,
   undoLastLedgerEntry
 } from "./engine.js";
+import {
+  cardTitle,
+  CHANCE_VI,
+  CITY_VI,
+  COLOR_VI,
+  EVENT_VI,
+  getLang,
+  ITEM_VI,
+  localizeError,
+  normSearch,
+  RENT_LEVEL_LABELS_VI,
+  resolveLocalizedQA,
+  RULES_VI,
+  setLang,
+  t
+} from "./i18n.js";
 import { isFirebaseConfigured } from "../firebase-config.js";
 import { renderQrInto } from "./qr.js";
 import {
@@ -51,6 +67,7 @@ const EVENT_BY_ID = Object.fromEntries(EVENT_CARDS.map((e) => [e.id, e]));
 const CITY_BY_ID = Object.fromEntries(CITIES.map((c) => [c.id, c]));
 
 const appState = {
+  lang: getLang(),
   room: null,
   roomCode: "",
   myPlayerId: "", // "" = Banker / Shared Screen, or "p1".."p4"
@@ -60,9 +77,63 @@ const appState = {
   muted: false,
   rulesSearch: "",
   qaReaderMode: false,
+  lobbyCount: 4,
+  lobbyNames: [null, null, null, null], // null = use localized default ("Player N" / "Người chơi N")
   unsub: null,
   lastBalance: null
 };
+
+function tr(key, vars = null) {
+  return t(key, vars, appState.lang);
+}
+
+function getCityInfo(city) {
+  if (appState.lang === "vi" && CITY_VI[city.id]) {
+    return { ...city, ...CITY_VI[city.id] };
+  }
+  return city;
+}
+
+function getEventInfo(ev) {
+  if (!ev) return null;
+  const vi = EVENT_VI[ev.id];
+  if (appState.lang === "vi" && vi) {
+    return { ...ev, displayName: cardTitle(ev.name, vi.viName, "vi"), displayText: vi.text };
+  }
+  return { ...ev, displayName: ev.name, displayText: ev.text };
+}
+
+function getRentLabels() {
+  return appState.lang === "vi" ? RENT_LEVEL_LABELS_VI : RENT_LEVEL_LABELS;
+}
+
+function switchLang(nextLang) {
+  const clean = setLang(nextLang);
+  if (clean === appState.lang) return;
+  appState.lang = clean;
+  syncDocLang();
+  render();
+}
+
+function syncDocLang() {
+  document.documentElement.lang = appState.lang;
+  document.title = tr("pageTitle");
+}
+
+function langPillHtml() {
+  return `
+    <div class="lang-pill" role="group" aria-label="${esc(tr("langToggleTitle"))}">
+      <button type="button" class="lang-opt ${appState.lang === "en" ? "active" : ""}" data-lang="en">EN</button>
+      <button type="button" class="lang-opt ${appState.lang === "vi" ? "active" : ""}" data-lang="vi">VI</button>
+    </div>
+  `;
+}
+
+function bindLangPill(root) {
+  root.querySelectorAll(".lang-opt").forEach((btn) => {
+    btn.onclick = () => switchLang(btn.dataset.lang);
+  });
+}
 
 // --- Tiny Web Audio chime (zero audio files) ---
 let audioCtx = null;
@@ -172,7 +243,7 @@ async function runMutation(updater, successMsg = "") {
     if (successMsg) showToast(successMsg, "success");
     return next;
   } catch (err) {
-    showToast(err.message || "Action failed.", "error");
+    showToast(localizeError(err.message, appState.lang), "error");
     return null;
   }
 }
@@ -202,7 +273,7 @@ async function enterRoom(code, myPlayerId = "", forceLocal = false) {
     },
     onData: (room) => {
       if (!room) {
-        showToast("Room not found.", "error");
+        showToast(tr("errRoomGone"), "error");
         leaveRoom();
         return;
       }
@@ -218,7 +289,7 @@ async function enterRoom(code, myPlayerId = "", forceLocal = false) {
       render();
     },
     onError: (err) => {
-      showToast(`Sync error: ${err.message}`, "error");
+      showToast(tr("errSync", { msg: err.message }), "error");
     }
   });
 }
@@ -237,11 +308,25 @@ function leaveRoom() {
   render();
 }
 
-// --- Render Topbar & Event Banner ---
+// --- Render Topbar, Event Banner & Bottom Nav ---
 function renderTopbar() {
   const topbar = document.getElementById("topbar");
   const banner = document.getElementById("event-banner");
   const nav = document.getElementById("bottom-nav");
+
+  const navLabels = {
+    bank: tr("navBank"),
+    qa: tr("navQA"),
+    cities: tr("navCities"),
+    rules: tr("navRules")
+  };
+  document.querySelectorAll(".nav-btn").forEach((btn) => {
+    const labelSpan = btn.querySelector("span:last-child");
+    if (labelSpan && navLabels[btn.dataset.tab]) {
+      labelSpan.textContent = navLabels[btn.dataset.tab];
+    }
+    btn.classList.toggle("active", btn.dataset.tab === appState.tab);
+  });
 
   if (!appState.room) {
     topbar.classList.add("hidden");
@@ -255,36 +340,39 @@ function renderTopbar() {
   nav.classList.remove("hidden");
 
   const me = appState.myPlayerId ? getPlayer(appState.room, appState.myPlayerId) : null;
-  const meLabel = me ? me.name : "Banker";
+  const meLabel = me ? me.name : tr("banker");
   const dotCls = appState.syncStatus === "online" ? "" : appState.syncStatus;
 
   topbar.innerHTML = `
     <div class="topbar-left">
-      <button type="button" class="room-chip" id="btn-show-qr" title="Show room QR code">
+      <button type="button" class="room-chip" id="btn-show-qr" title="QR">
         <span class="status-dot ${esc(dotCls)}"></span>
         <span>${esc(appState.room.code)}</span>
-        <span style="opacity:0.8;font-size:11px;">QR</span>
+        <span style="opacity:0.8;font-size:10.5px;">QR</span>
       </button>
     </div>
     <div class="topbar-right">
-      <button type="button" class="icon-btn" id="btn-switch-me">${esc(meLabel)} ▾</button>
-      <button type="button" class="icon-btn" id="btn-mute" title="Toggle sound">${appState.muted ? "🔇" : "🔊"}</button>
-      <button type="button" class="icon-btn" id="btn-leave" title="Leave room">Exit</button>
+      <button type="button" class="icon-btn name-btn" id="btn-switch-me"><span>${esc(meLabel)}</span> ▾</button>
+      <button type="button" class="icon-btn" id="btn-lang-quick" title="${esc(tr("langToggleTitle"))}">${appState.lang === "vi" ? "VI" : "EN"}</button>
+      <button type="button" class="icon-btn" id="btn-mute" title="Audio">${appState.muted ? "🔇" : "🔊"}</button>
+      <button type="button" class="icon-btn" id="btn-leave">${esc(tr("exit"))}</button>
     </div>
   `;
 
   topbar.querySelector("#btn-show-qr").onclick = openQrModal;
   topbar.querySelector("#btn-switch-me").onclick = openIdentityModal;
+  topbar.querySelector("#btn-lang-quick").onclick = () =>
+    switchLang(appState.lang === "vi" ? "en" : "vi");
   topbar.querySelector("#btn-mute").onclick = () => {
     appState.muted = !appState.muted;
     renderTopbar();
   };
   topbar.querySelector("#btn-leave").onclick = () => {
-    openModal("Leave Room?", `
-      <p style="margin-top:0;color:var(--muted);">Your balances stay saved in room <strong>${esc(appState.room.code)}</strong>. You can rejoin anytime with the room code.</p>
+    openModal(tr("leaveTitle"), `
+      <p style="margin-top:0;color:var(--muted);">${tr("leaveDesc", { code: esc(appState.room.code) })}</p>
       <div class="row">
-        <button type="button" class="btn btn-ghost" id="stay-btn">Cancel</button>
-        <button type="button" class="btn btn-danger" id="confirm-leave-btn">Leave Room</button>
+        <button type="button" class="btn btn-ghost" id="stay-btn">${esc(tr("cancel"))}</button>
+        <button type="button" class="btn btn-danger" id="confirm-leave-btn">${esc(tr("leaveBtn"))}</button>
       </div>
     `, (body) => {
       body.querySelector("#stay-btn").onclick = closeModal;
@@ -292,30 +380,26 @@ function renderTopbar() {
     });
   };
 
-  const ev = EVENT_BY_ID[appState.room.activeEventId];
+  const ev = getEventInfo(EVENT_BY_ID[appState.room.activeEventId]);
   if (ev) {
     banner.className = "event-banner";
     banner.innerHTML = `
       <div style="display:flex;align-items:center;gap:8px;min-width:0;">
-        <span class="event-tag">Event</span>
+        <span class="event-tag">${esc(tr("eventTag"))}</span>
         <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
-          <strong>${esc(ev.name)}:</strong> ${esc(ev.text)}
+          <strong>${esc(ev.displayName)}:</strong> ${esc(ev.displayText)}
         </span>
       </div>
-      <span style="font-size:12px;font-weight:800;color:#8c5a10;flex-shrink:0;">Change</span>
+      <span style="font-size:12px;font-weight:800;color:#8c5a10;flex-shrink:0;">${esc(tr("change"))}</span>
     `;
   } else {
     banner.className = "event-banner empty";
     banner.innerHTML = `
-      <span>No active Event card</span>
-      <span style="font-size:12px;font-weight:800;color:var(--rust);">+ Set Event</span>
+      <span>${esc(tr("noActiveEvent"))}</span>
+      <span style="font-size:12px;font-weight:800;color:var(--rust);">${esc(tr("setEvent"))}</span>
     `;
   }
   banner.onclick = openEventModal;
-
-  document.querySelectorAll(".nav-btn").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.tab === appState.tab);
-  });
 }
 
 // --- Lobby Screen ---
@@ -327,76 +411,78 @@ function renderLobby(main) {
 
   main.innerHTML = `
     <div class="hero">
-      <span class="hero-kicker">EGM01 Companion</span>
+      <div class="hero-top">
+        <span class="hero-kicker">${esc(tr("heroKicker"))}</span>
+        ${langPillHtml()}
+      </div>
       <h1>FORTUNE QUEST</h1>
-      <p>Digital Bank, Rent &amp; Auction Helper, and 116+ Landmark Q&amp;A Trivia — built for the tabletop.</p>
+      <p>${esc(tr("heroSub"))}</p>
     </div>
 
     <div class="mode-banner ${cloudReady ? "cloud" : ""}">
-      ${cloudReady
-        ? "<strong>Multi-Phone Cloud Sync Ready:</strong> Create a room and have friends scan the QR code on iPhone or Android."
-        : "<strong>Local / Demo Mode Active:</strong> Works right away on this device (and across browser tabs). Paste your free Firebase Realtime DB config into <code>firebase-config.js</code> to sync across separate phones — see <code>README.md</code>."
-      }
+      ${cloudReady ? tr("cloudBanner") : tr("localBanner")}
     </div>
 
     ${prev && prev.code ? `
       <div class="panel">
-        <div class="panel-title">Resume Last Game</div>
+        <div class="panel-title">${esc(tr("resumeTitle"))}</div>
         <button type="button" class="btn btn-teal btn-full" id="btn-rejoin">
-          Rejoin Room ${esc(prev.code)}
+          ${esc(tr("rejoinBtn", { code: prev.code }))}
         </button>
       </div>
     ` : ""}
 
     <div class="panel">
-      <div class="panel-title">Join an Existing Room</div>
+      <div class="panel-title">${esc(tr("joinTitle"))}</div>
       <div class="row">
-        <input type="text" id="join-code" placeholder="Room code (e.g. K7MP)" maxlength="8" value="${esc(urlCode)}" style="text-transform:uppercase;font-weight:800;letter-spacing:0.08em;" />
-        <button type="button" class="btn btn-primary" id="btn-join" style="flex:0 0 88px;">Join</button>
+        <input type="text" id="join-code" placeholder="${esc(tr("joinPlaceholder"))}" maxlength="8" value="${esc(urlCode)}" style="text-transform:uppercase;font-weight:800;letter-spacing:0.08em;" />
+        <button type="button" class="btn btn-primary" id="btn-join" style="flex:0 0 88px;">${esc(tr("joinBtn"))}</button>
       </div>
     </div>
 
     <div class="panel">
       <div class="panel-title">
-        <span>Create New Room</span>
-        <span style="font-size:12px;color:var(--muted);text-transform:none;">Starts at $${STARTING_CASH.toLocaleString()} each</span>
+        <span>${esc(tr("createTitle"))}</span>
+        <span style="font-size:12px;color:var(--muted);text-transform:none;">${esc(tr("startsEach", { cash: STARTING_CASH.toLocaleString() }))}</span>
       </div>
       <div class="count-pills" id="player-count-pills">
-        <button type="button" class="pill-btn" data-count="2">2 Players</button>
-        <button type="button" class="pill-btn" data-count="3">3 Players</button>
-        <button type="button" class="pill-btn active" data-count="4">4 Players</button>
+        ${[2, 3, 4].map((n) => `
+          <button type="button" class="pill-btn ${appState.lobbyCount === n ? "active" : ""}" data-count="${n}">${esc(tr("nPlayers", { n }))}</button>
+        `).join("")}
       </div>
       <div id="setup-players"></div>
       <button type="button" class="btn btn-primary btn-full" id="btn-create" style="margin-top:6px;">
-        Start Room &amp; Show QR Code
+        ${esc(tr("startRoomBtn"))}
       </button>
     </div>
   `;
 
-  let playerCount = 4;
-  const names = ["Player 1", "Player 2", "Player 3", "Player 4"];
+  bindLangPill(main);
+
   const colors = ["red", "yellow", "blue", "green"];
 
   function drawPlayerInputs() {
     const host = main.querySelector("#setup-players");
-    host.innerHTML = Array.from({ length: playerCount }, (_, i) => {
+    host.innerHTML = Array.from({ length: appState.lobbyCount }, (_, i) => {
       const c = COLOR_BY_ID[colors[i]];
+      const colorName = appState.lang === "vi" ? COLOR_VI[c.id] : c.label;
+      const val = appState.lobbyNames[i] ?? tr("playerDefault", { n: i + 1 });
       return `
         <div class="setup-player">
-          <span class="color-badge" style="background:${c.hex};" title="${c.label} flag"></span>
-          <input type="text" class="setup-name" data-idx="${i}" value="${esc(names[i])}" maxlength="24" placeholder="Player ${i + 1} (${c.label})" />
+          <span class="color-badge" style="background:${c.hex};" title="${esc(colorName)}"></span>
+          <input type="text" class="setup-name" data-idx="${i}" value="${esc(val)}" maxlength="24" placeholder="${esc(tr("playerPlaceholder", { n: i + 1, color: colorName }))}" />
         </div>
       `;
     }).join("");
     host.querySelectorAll(".setup-name").forEach((inp) => {
-      inp.oninput = () => { names[Number(inp.dataset.idx)] = inp.value; };
+      inp.oninput = () => { appState.lobbyNames[Number(inp.dataset.idx)] = inp.value; };
     });
   }
   drawPlayerInputs();
 
   main.querySelectorAll("#player-count-pills .pill-btn").forEach((btn) => {
     btn.onclick = () => {
-      playerCount = Number(btn.dataset.count);
+      appState.lobbyCount = Number(btn.dataset.count);
       main.querySelectorAll("#player-count-pills .pill-btn").forEach((b) =>
         b.classList.toggle("active", b === btn)
       );
@@ -408,7 +494,7 @@ function renderLobby(main) {
     main.querySelector("#btn-rejoin").onclick = async () => {
       const found = await fetchRoom(prev.code, { forceLocal: prev.forceLocal });
       if (!found) {
-        showToast(`Room ${prev.code} was not found.`, "error");
+        showToast(tr("errRoomNotFound", { code: prev.code }), "error");
         clearSession();
         render();
         return;
@@ -420,19 +506,19 @@ function renderLobby(main) {
   async function doJoin(rawCode) {
     const code = sanitizeRoomCode(rawCode);
     if (code.length < 4) {
-      showToast("Enter a 4-letter room code.", "error");
+      showToast(tr("errCodeShort"), "error");
       return;
     }
     try {
       const found = await fetchRoom(code);
       if (!found) {
-        showToast(`Room "${code}" not found.`, "error");
+        showToast(tr("errRoomNotFound", { code }), "error");
         return;
       }
       await enterRoom(code, "", getSyncMode() === "local");
       openIdentityModal();
     } catch (err) {
-      showToast(err.message || "Could not join room.", "error");
+      showToast(localizeError(err.message, appState.lang) || tr("errJoin"), "error");
     }
   }
 
@@ -440,8 +526,8 @@ function renderLobby(main) {
 
   main.querySelector("#btn-create").onclick = async () => {
     try {
-      const specs = Array.from({ length: playerCount }, (_, i) => ({
-        name: names[i].trim() || `Player ${i + 1}`,
+      const specs = Array.from({ length: appState.lobbyCount }, (_, i) => ({
+        name: (appState.lobbyNames[i] ?? tr("playerDefault", { n: i + 1 })).trim() || tr("playerDefault", { n: i + 1 }),
         color: colors[i]
       }));
       const code = generateRoomCode();
@@ -450,11 +536,9 @@ function renderLobby(main) {
       await enterRoom(code, "p1", res.mode === "local");
       openQrModal();
     } catch (err) {
-      showToast(err.message || "Could not create room.", "error");
+      showToast(localizeError(err.message, appState.lang) || tr("errCreate"), "error");
     }
   };
-
-  // Room URL param is handled once on boot below, not inside renderLobby.
 }
 
 // --- Tab 1: Bank ---
@@ -475,10 +559,10 @@ function renderBankTab(main) {
                 <span class="flag-dot" style="background:${col.hex};"></span>
                 ${esc(p.name)}
               </span>
-              ${p.bankrupt ? `<span class="bankrupt-tag">Out</span>` : (isMe ? `<span class="you-tag">You</span>` : "")}
+              ${p.bankrupt ? `<span class="bankrupt-tag">${esc(tr("outTag"))}</span>` : (isMe ? `<span class="you-tag">${esc(tr("youTag"))}</span>` : "")}
             </div>
             <div class="player-balance">${fmtMoney(p.balance)}</div>
-            <div class="player-sub">${p.bankrupt ? "Bankrupt" : (isMe ? "Tap to pay Bank / receive" : "Tap to pay or request")}</div>
+            <div class="player-sub">${esc(p.bankrupt ? tr("bankruptLabel") : (isMe ? tr("tapPayBank") : tr("tapPayOrReq")))}</div>
           </button>
         `;
       }).join("")}
@@ -486,31 +570,31 @@ function renderBankTab(main) {
 
     <div class="panel">
       <div class="panel-title">
-        <span>Quick Actions (${esc(me ? me.name : "Bank")})</span>
-        <button type="button" class="btn btn-ghost btn-sm" id="btn-custom-tx">Custom Transfer</button>
+        <span>${esc(tr("quickActionsTitle", { name: me ? me.name : tr("bankName") }))}</span>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-custom-tx">${esc(tr("customTx"))}</button>
       </div>
       <div class="quick-grid">
-        <button type="button" class="quick-btn pos" data-q="go"><strong>Pass GO</strong><span>+$200</span></button>
-        <button type="button" class="quick-btn neg" data-q="shop"><strong>Shop</strong><span>-$100</span></button>
-        <button type="button" class="quick-btn neg" data-q="airport"><strong>Airport</strong><span>-$150</span></button>
-        <button type="button" class="quick-btn neg" data-q="jail"><strong>Prison</strong><span>-$50</span></button>
+        <button type="button" class="quick-btn pos" data-q="go"><strong>${esc(tr("qPassGo"))}</strong><span>+$200</span></button>
+        <button type="button" class="quick-btn neg" data-q="shop"><strong>${esc(tr("qShop"))}</strong><span>-$100</span></button>
+        <button type="button" class="quick-btn neg" data-q="airport"><strong>${esc(tr("qAirport"))}</strong><span>-$150</span></button>
+        <button type="button" class="quick-btn neg" data-q="jail"><strong>${esc(tr("qPrison"))}</strong><span>-$50</span></button>
       </div>
       <div class="chip-wrap">
-        <button type="button" class="chip" id="btn-card-split">⇄ Split Money</button>
-        <button type="button" class="chip" id="btn-card-dividend">Dividend +$50 ea</button>
-        <button type="button" class="chip" id="btn-card-bigbuyer">Big Buyer -$50 ea</button>
-        <button type="button" class="chip" id="btn-card-robin">Robin Hood +$200</button>
-        <button type="button" class="chip" id="btn-card-aid">Aid Poor -$200</button>
-        <button type="button" class="chip" id="btn-card-backtax">Back Tax ($50×)</button>
-        <button type="button" class="chip" id="btn-card-spin10">Spin × $10</button>
-        <button type="button" class="chip" id="btn-bankrupt" style="color:#9c2b1c;">Bankruptcy</button>
+        <button type="button" class="chip" id="btn-card-split">${esc(tr("chipSplit"))}</button>
+        <button type="button" class="chip" id="btn-card-dividend">${esc(tr("chipDividend"))}</button>
+        <button type="button" class="chip" id="btn-card-bigbuyer">${esc(tr("chipBigBuyer"))}</button>
+        <button type="button" class="chip" id="btn-card-robin">${esc(tr("chipRobin"))}</button>
+        <button type="button" class="chip" id="btn-card-aid">${esc(tr("chipAid"))}</button>
+        <button type="button" class="chip" id="btn-card-backtax">${esc(tr("chipBackTax"))}</button>
+        <button type="button" class="chip" id="btn-card-spin10">${esc(tr("chipSpin10"))}</button>
+        <button type="button" class="chip" id="btn-bankrupt" style="color:#9c2b1c;">${esc(tr("chipBankrupt"))}</button>
       </div>
     </div>
 
     <div class="panel">
       <div class="panel-title">
-        <span>Recent Activity</span>
-        <button type="button" class="btn btn-ghost btn-sm" id="btn-undo">↶ Undo Last</button>
+        <span>${esc(tr("recentActivity"))}</span>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-undo">${esc(tr("undoLast"))}</button>
       </div>
       <ul class="ledger-list">
         ${room.ledger.slice(0, 15).map((e) => `
@@ -537,27 +621,27 @@ function renderBankTab(main) {
 
   main.querySelectorAll(".quick-btn").forEach((btn) => {
     btn.onclick = async () => {
-      if (!meId) return showToast("No active player.", "error");
+      if (!meId) return showToast(tr("errNoActivePlayer"), "error");
       const kind = btn.dataset.q;
       if (kind === "go") {
         await runMutation(
           (r) => applyTransfer(r, { from: BANK, to: meId, amount: 200, note: "Passed GO" }),
-          "+$200 for GO — remember to draw 1 Item card!"
+          tr("toastGo")
         );
       } else if (kind === "shop") {
         await runMutation(
           (r) => applyTransfer(r, { from: meId, to: BANK, amount: 100, note: "Shop card draw" }),
-          "Paid $100 at Shop — draw 1 card of your choice."
+          tr("toastShop")
         );
       } else if (kind === "airport") {
         await runMutation(
           (r) => applyTransfer(r, { from: meId, to: BANK, amount: 150, note: "Airport flight" }),
-          "Paid $150 at Airport — direct flight (no GO bonus)."
+          tr("toastAirport")
         );
       } else if (kind === "jail") {
         await runMutation(
           (r) => applyTransfer(r, { from: meId, to: BANK, amount: 50, note: "Prison fine" }),
-          "Paid $50 Prison fine — released!"
+          tr("toastPrison")
         );
       }
     };
@@ -572,7 +656,7 @@ function renderBankTab(main) {
   main.querySelector("#btn-card-spin10").onclick = openSpin10Modal;
   main.querySelector("#btn-bankrupt").onclick = openBankruptcyModal;
   main.querySelector("#btn-undo").onclick = () =>
-    runMutation((r) => undoLastLedgerEntry(r), "Undid last transaction.");
+    runMutation((r) => undoLastLedgerEntry(r), tr("toastUndid"));
 }
 
 // --- Tab 2: Expanded Q&A Trivia ---
@@ -581,37 +665,37 @@ function renderQATab(main) {
   const pool = getQuestionPool(room);
   const askedSet = new Set(room.qa.askedIds);
   const remaining = pool.filter((q) => !askedSet.has(q.id)).length;
-  const cur = room.qa.current;
+  const cur = resolveLocalizedQA(room.qa.current, appState.lang);
   const defaultResponder = activePlayerOrFirst();
 
   main.innerHTML = `
     <div class="panel">
       <div class="panel-title">
-        <span>Landmark Trivia Deck</span>
-        <span style="font-size:12px;color:var(--qa);">${remaining} / ${pool.length} fresh</span>
+        <span>${esc(tr("qaTitle"))}</span>
+        <span style="font-size:12px;color:var(--qa);">${esc(tr("qaFresh", { rem: remaining, total: pool.length }))}</span>
       </div>
       <div class="row" style="margin-bottom:10px;">
         <div>
-          <label class="field-label" style="margin-top:0;">Answering Player (+$100 if right)</label>
+          <label class="field-label" style="margin-top:0;">${esc(tr("qaResponderLabel"))}</label>
           <select id="qa-player">
             ${room.players.filter((p) => !p.bankrupt).map((p) => `
               <option value="${esc(p.id)}" ${p.id === (cur?.playerId || defaultResponder) ? "selected" : ""}>${esc(p.name)}</option>
             `).join("")}
-            <option value="">Practice only (no payout)</option>
+            <option value="">${esc(tr("qaPractice"))}</option>
           </select>
         </div>
       </div>
       <button type="button" class="btn btn-qa btn-full" id="btn-draw-qa">
-        ${cur && !cur.answered ? "Skip & Draw Another Card" : "Draw New Q&A Card"}
+        ${esc(cur && !cur.answered ? tr("qaSkipDraw") : tr("qaDrawNew"))}
       </button>
       <div class="row" style="margin-top:8px;">
         <button type="button" class="btn btn-ghost btn-sm" id="btn-toggle-official">
-          ${room.qa.includeOfficial ? "✓ Official 16 Included" : "Official 16 Hidden"}
+          ${esc(room.qa.includeOfficial ? tr("qaOfficialOn") : tr("qaOfficialOff"))}
         </button>
         <button type="button" class="btn btn-ghost btn-sm" id="btn-custom-qa">
-          + Custom (${room.qa.customQuestions.length})
+          ${esc(tr("qaCustomBtn", { n: room.qa.customQuestions.length }))}
         </button>
-        <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-qa">Reset</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-qa">${esc(tr("qaResetBtn"))}</button>
       </div>
     </div>
 
@@ -619,7 +703,7 @@ function renderQATab(main) {
       <div class="qa-card">
         <div class="qa-meta">
           <span><strong>${esc(cur.city)}</strong> · ${esc(cur.landmark)}</span>
-          <span class="qa-badge">${cur.official ? "Official" : (cur.id.startsWith("cst-") ? "Custom" : "Expanded")}</span>
+          <span class="qa-badge">${esc(cur.official ? tr("qaBadgeOfficial") : (cur.id.startsWith("cst-") ? tr("qaBadgeCustom") : tr("qaBadgeExpanded")))}</span>
         </div>
         <p class="qa-question">${esc(cur.q)}</p>
         ${["A", "B"].map((letter) => {
@@ -639,18 +723,18 @@ function renderQATab(main) {
 
         ${cur.answered ? `
           <div class="qa-fact">
-            <strong>${cur.correct ? "Correct! +$100 awarded." : `Incorrect — Answer was ${cur.ans}. No penalty!`}</strong>
+            <strong>${esc(cur.correct ? tr("qaCorrect") : tr("qaWrong", { ans: cur.ans }))}</strong>
             ${cur.fact ? `<div style="margin-top:4px;opacity:0.95;">${esc(cur.fact)}</div>` : ""}
           </div>
           <div class="row" style="margin-top:10px;">
-            <button type="button" class="btn btn-ghost btn-sm" id="btn-qa-done" style="background:rgba(255,255,255,0.2);color:#fff;border-color:rgba(255,255,255,0.35);">Dismiss</button>
-            <button type="button" class="btn btn-teal btn-sm" id="btn-qa-next">Draw Next Card</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-qa-done" style="background:rgba(255,255,255,0.2);color:#fff;border-color:rgba(255,255,255,0.35);">${esc(tr("qaDismiss"))}</button>
+            <button type="button" class="btn btn-teal btn-sm" id="btn-qa-next">${esc(tr("qaDrawNext"))}</button>
           </div>
         ` : `
           <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:12px;opacity:0.9;">
-            <span>Correct = +$100 · Wrong = $0 penalty</span>
+            <span>${esc(tr("qaHint"))}</span>
             <button type="button" id="btn-reader-peek" style="background:none;border:none;color:#fff;text-decoration:underline;cursor:pointer;font-size:12px;font-weight:700;">
-              ${appState.qaReaderMode ? `Answer: ${cur.ans} (hide)` : "Reader peek"}
+              ${esc(appState.qaReaderMode ? tr("qaHideAns", { ans: cur.ans }) : tr("qaReaderPeek"))}
             </button>
           </div>
         `}
@@ -658,7 +742,7 @@ function renderQATab(main) {
     ` : `
       <div class="panel" style="text-align:center;color:var(--muted);padding:24px 14px;">
         <div style="font-size:28px;font-weight:900;color:var(--qa);margin-bottom:4px;">?</div>
-        Land on a <strong>Q&amp;A</strong> square or draw <strong>Quiz Day</strong>? Tap <strong>Draw New Q&amp;A Card</strong> above.
+        ${tr("qaEmptyPrompt")}
       </div>
     `}
   `;
@@ -669,7 +753,7 @@ function renderQATab(main) {
     appState.qaReaderMode = false;
     const next = await runMutation((r) => drawQuestion(r, { playerId: getSelectedResponder() }));
     if (next?.qa.current?.deckReset) {
-      showToast("All questions seen — deck reshuffled!", "success");
+      showToast(tr("toastReshuffled"), "success");
     }
   };
 
@@ -679,7 +763,7 @@ function renderQATab(main) {
   main.querySelector("#btn-custom-qa").onclick = openCustomQAModal;
 
   main.querySelector("#btn-reset-qa").onclick = () =>
-    runMutation((r) => resetQAHistory(r), "Q&A history reset — all questions available again.");
+    runMutation((r) => resetQAHistory(r), tr("toastQaReset"));
 
   if (cur && !cur.answered) {
     main.querySelectorAll(".qa-opt").forEach((btn) => {
@@ -712,23 +796,25 @@ function renderQATab(main) {
 function renderCitiesTab(main) {
   const room = appState.room;
   const auction = room.auction;
-  const ev = EVENT_BY_ID[room.activeEventId];
+  const ev = getEventInfo(EVENT_BY_ID[room.activeEventId]);
   const rentDelta = ev ? ev.rentDelta : 0;
 
   let auctionHtml = "";
   if (auction) {
-    const city = CITY_BY_ID[auction.cityId];
+    const city = getCityInfo(CITY_BY_ID[auction.cityId]);
     const leader = auction.bidderId ? getPlayer(room, auction.bidderId) : null;
     const minBid = auction.currentBid === 0 ? auction.startPrice : auction.currentBid + 1;
     auctionHtml = `
       <div class="auction-banner">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-          <span style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;opacity:0.9;">Live 50% Auction</span>
-          <span style="font-size:12px;font-weight:700;">Start: ${fmtMoney(auction.startPrice)}</span>
+          <span style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;opacity:0.9;">${esc(tr("aucLive"))}</span>
+          <span style="font-size:12px;font-weight:700;">${esc(tr("aucStart", { price: fmtMoney(auction.startPrice) }))}</span>
         </div>
         <div style="font-size:19px;font-weight:900;margin-bottom:4px;">${esc(city.name)} <span style="font-size:13px;font-weight:600;opacity:0.9;">(${esc(city.landmark)})</span></div>
         <div style="font-size:14px;margin-bottom:10px;">
-          ${leader ? `High bid: <strong>${fmtMoney(auction.currentBid)}</strong> by <strong>${esc(leader.name)}</strong>` : `No bids yet — opens at <strong>${fmtMoney(auction.startPrice)}</strong>`}
+          ${leader
+            ? tr("aucHighBid", { bid: fmtMoney(auction.currentBid), name: esc(leader.name) })
+            : tr("aucNoBids", { price: fmtMoney(auction.startPrice) })}
         </div>
         <div class="row" style="margin-bottom:8px;">
           <select id="auc-bidder" style="padding:8px;font-size:13.5px;">
@@ -743,11 +829,11 @@ function renderCitiesTab(main) {
           <button type="button" class="chip auc-bump" data-add="10">+$10</button>
           <button type="button" class="chip auc-bump" data-add="25">+$25</button>
           <button type="button" class="chip auc-bump" data-add="50">+$50</button>
-          <button type="button" class="chip" id="btn-place-bid" style="background:#fff;color:#175749;font-weight:900;">Place Bid</button>
+          <button type="button" class="chip" id="btn-place-bid" style="background:#fff;color:#175749;font-weight:900;">${esc(tr("aucPlaceBid"))}</button>
         </div>
         <div class="row">
-          <button type="button" class="btn btn-sm" id="btn-auc-cancel" style="background:rgba(255,255,255,0.2);color:#fff;">No Bids (Bank)</button>
-          <button type="button" class="btn btn-sm" id="btn-auc-win" style="background:#f5d276;color:#231f1c;" ${leader ? "" : "disabled"}>Award to Winner</button>
+          <button type="button" class="btn btn-sm" id="btn-auc-cancel" style="background:rgba(255,255,255,0.2);color:#fff;">${esc(tr("aucCancel"))}</button>
+          <button type="button" class="btn btn-sm" id="btn-auc-win" style="background:#f5d276;color:#231f1c;" ${leader ? "" : "disabled"}>${esc(tr("aucAward"))}</button>
         </div>
       </div>
     `;
@@ -757,22 +843,25 @@ function renderCitiesTab(main) {
     ${auctionHtml}
     ${rentDelta !== 0 ? `
       <div class="mode-banner" style="margin-bottom:10px;">
-        <strong>${esc(ev.name)} active:</strong> City rent tiers below automatically include <strong>${rentDelta > 0 ? `+$${rentDelta}` : `-$${Math.abs(rentDelta)}`}</strong>.
+        ${tr("rentEventNotice", { name: esc(ev.displayName), delta: rentDelta > 0 ? `+$${rentDelta}` : `-$${Math.abs(rentDelta)}` })}
       </div>
     ` : ""}
     <div class="cities-grid">
-      ${CITIES.map((c) => `
-        <button type="button" class="city-card" data-cid="${esc(c.id)}">
-          <div class="city-card-head" style="background:${c.hex};">
-            <span>${esc(c.name)}</span>
-            <span>${fmtMoney(c.price)}</span>
-          </div>
-          <div class="city-card-body">
-            <div>${esc(c.landmark)}</div>
-            <div style="margin-top:3px;">Rent <strong>${fmtMoney(c.rent[0])}</strong> · Lmk <strong>${fmtMoney(c.rent[4])}</strong></div>
-          </div>
-        </button>
-      `).join("")}
+      ${CITIES.map((raw) => {
+        const c = getCityInfo(raw);
+        return `
+          <button type="button" class="city-card" data-cid="${esc(c.id)}">
+            <div class="city-card-head" style="background:${c.hex};">
+              <span>${esc(c.name)}</span>
+              <span>${fmtMoney(c.price)}</span>
+            </div>
+            <div class="city-card-body">
+              <div>${esc(c.landmark)}</div>
+              <div style="margin-top:3px;">${tr("cityRentShort", { base: fmtMoney(c.rent[0]), lmk: fmtMoney(c.rent[4]) })}</div>
+            </div>
+          </button>
+        `;
+      }).join("")}
     </div>
   `;
 
@@ -787,12 +876,12 @@ function renderCitiesTab(main) {
     main.querySelector("#btn-place-bid").onclick = () => {
       const bidderId = main.querySelector("#auc-bidder").value;
       const amount = Number(amtInput.value);
-      runMutation((r) => placeBid(r, { bidderId, amount }), "Bid placed!");
+      runMutation((r) => placeBid(r, { bidderId, amount }), tr("toastBidPlaced"));
     };
     main.querySelector("#btn-auc-cancel").onclick = () =>
-      runMutation((r) => settleAuction(r, { cancel: true }), "Auction ended — deed remains with Bank.");
+      runMutation((r) => settleAuction(r, { cancel: true }), tr("toastAucCanceled"));
     main.querySelector("#btn-auc-win").onclick = () =>
-      runMutation((r) => settleAuction(r, { cancel: false }), "Auction settled!");
+      runMutation((r) => settleAuction(r, { cancel: false }), tr("toastAucSettled"));
   }
 
   main.querySelectorAll(".city-card").forEach((btn) => {
@@ -800,26 +889,43 @@ function renderCitiesTab(main) {
   });
 }
 
-// --- Tab 4: Pocket Rules & Card Search ---
+// --- Tab 4: Pocket Rules & Bilingual Card Search ---
 function renderRulesTab(main) {
-  const q = appState.rulesSearch.trim().toLowerCase();
+  const q = normSearch(appState.rulesSearch.trim());
+  const isVi = appState.lang === "vi";
+  const ruleList = isVi ? RULES_VI : RULES_SECTIONS;
 
-  const matchRule = (sec) =>
-    !q || sec.title.toLowerCase().includes(q) || sec.items.some((i) => i.toLowerCase().includes(q));
-  const matchCard = (c) =>
-    !q || c.name.toLowerCase().includes(q) || c.text.toLowerCase().includes(q);
+  const matchRule = (sec, idx) => {
+    if (!q) return true;
+    const alt = isVi ? RULES_SECTIONS[idx] : RULES_VI[idx];
+    const hay = [sec.title, ...sec.items, ...(alt ? [alt.title, ...alt.items] : [])].join(" ");
+    return normSearch(hay).includes(q);
+  };
 
-  const filteredRules = RULES_SECTIONS.filter(matchRule);
-  const filteredEvents = EVENT_CARDS.filter(matchCard);
-  const filteredChance = CHANCE_CARDS.filter(matchCard);
-  const filteredItems = ITEM_CARDS.filter(matchCard);
+  // Search both English physical card text and Vietnamese translation (accent-insensitive).
+  const matchCard = (c, viEntry) => {
+    if (!q) return true;
+    const hay = `${c.name} ${c.text} ${viEntry?.viName || ""} ${viEntry?.text || ""}`;
+    return normSearch(hay).includes(q);
+  };
+
+  const filteredRules = ruleList.map((sec, idx) => ({ sec, idx })).filter(({ sec, idx }) => matchRule(sec, idx));
+  const filteredEvents = EVENT_CARDS.filter((c) => matchCard(c, EVENT_VI[c.id]));
+  const filteredChance = CHANCE_CARDS.filter((c) => matchCard(c, CHANCE_VI[c.name]));
+  const filteredItems = ITEM_CARDS.filter((c) => matchCard(c, ITEM_VI[c.name]));
+
+  const renderCardLi = (c, viEntry) => {
+    const title = cardTitle(c.name, viEntry?.viName, appState.lang);
+    const body = isVi && viEntry ? viEntry.text : c.text;
+    return `<li><strong>${esc(title)}:</strong> ${esc(body)}</li>`;
+  };
 
   main.innerHTML = `
     <div class="panel" style="padding:10px 12px;">
-      <input type="text" id="rules-search" placeholder="Search rules or cards (e.g. Prison, Mortgage, Build, Split)…" value="${esc(appState.rulesSearch)}" />
+      <input type="text" id="rules-search" placeholder="${esc(tr("rulesSearchPlaceholder"))}" value="${esc(appState.rulesSearch)}" />
     </div>
 
-    ${filteredRules.map((sec, idx) => `
+    ${filteredRules.map(({ sec, idx }) => `
       <details class="rule-box" ${q || idx === 0 ? "open" : ""}>
         <summary>${esc(sec.title)}</summary>
         <ul>
@@ -830,22 +936,22 @@ function renderRulesTab(main) {
 
     ${filteredEvents.length ? `
       <details class="rule-box" ${q ? "open" : ""}>
-        <summary>Event Cards (${filteredEvents.length} / 10)</summary>
-        <ul>${filteredEvents.map((c) => `<li><strong>${esc(c.name)}:</strong> ${esc(c.text)}</li>`).join("")}</ul>
+        <summary>${esc(tr("eventCardsCount", { n: filteredEvents.length }))}</summary>
+        <ul>${filteredEvents.map((c) => renderCardLi(c, EVENT_VI[c.id])).join("")}</ul>
       </details>
     ` : ""}
 
     ${filteredChance.length ? `
       <details class="rule-box" ${q ? "open" : ""}>
-        <summary>Chance Cards (${filteredChance.length} / 20)</summary>
-        <ul>${filteredChance.map((c) => `<li><strong>${esc(c.name)}:</strong> ${esc(c.text)}</li>`).join("")}</ul>
+        <summary>${esc(tr("chanceCardsCount", { n: filteredChance.length }))}</summary>
+        <ul>${filteredChance.map((c) => renderCardLi(c, CHANCE_VI[c.name])).join("")}</ul>
       </details>
     ` : ""}
 
     ${filteredItems.length ? `
       <details class="rule-box" ${q ? "open" : ""}>
-        <summary>Item Cards (${filteredItems.length} / 15 unique · 30 total)</summary>
-        <ul>${filteredItems.map((c) => `<li><strong>${esc(c.name)}:</strong> ${esc(c.text)}</li>`).join("")}</ul>
+        <summary>${esc(tr("itemCardsCount", { n: filteredItems.length }))}</summary>
+        <ul>${filteredItems.map((c) => renderCardLi(c, ITEM_VI[c.name])).join("")}</ul>
       </details>
     ` : ""}
   `;
@@ -867,21 +973,21 @@ function openQrModal() {
   const shareUrl = getRoomUrl(code);
   const isLocal = appState.forceLocal || !isFirebaseConfigured();
 
-  openModal("Join Room", `
+  openModal(tr("joinRoomModal"), `
     <div class="qr-wrap">
       <div class="qr-box" id="qr-target"></div>
       <div class="code-big">${esc(code)}</div>
-      ${isLocal ? `<div class="mode-banner" style="width:100%;margin:0;">Running in <strong>Local Mode</strong> — multi-phone sync unlocks once you add your free Firebase config in <code>firebase-config.js</code>.</div>` : ""}
-      <button type="button" class="btn btn-primary btn-full" id="btn-copy-link">Copy Room Link</button>
+      ${isLocal ? `<div class="mode-banner" style="width:100%;margin:0;">${tr("qrLocalWarn")}</div>` : ""}
+      <button type="button" class="btn btn-primary btn-full" id="btn-copy-link">${esc(tr("copyLinkBtn"))}</button>
     </div>
   `, (body) => {
     renderQrInto(body.querySelector("#qr-target"), shareUrl);
     body.querySelector("#btn-copy-link").onclick = async () => {
       try {
         await navigator.clipboard.writeText(shareUrl);
-        showToast("Room link copied!", "success");
+        showToast(tr("toastLinkCopied"), "success");
       } catch {
-        showToast(`Room code: ${code}`, "success");
+        showToast(tr("toastRoomCode", { code }), "success");
       }
     };
   });
@@ -889,8 +995,8 @@ function openQrModal() {
 
 function openIdentityModal() {
   const room = appState.room;
-  openModal("Who are you?", `
-    <p style="margin-top:0;font-size:13.5px;color:var(--muted);">Pick your flag color so quick buttons default to you.</p>
+  openModal(tr("whoAreYou"), `
+    <p style="margin-top:0;font-size:13.5px;color:var(--muted);">${esc(tr("whoDesc"))}</p>
     <div style="display:grid;gap:8px;">
       ${room.players.map((p) => {
         const col = COLOR_BY_ID[p.color] || COLOR_BY_ID.red;
@@ -903,7 +1009,7 @@ function openIdentityModal() {
         `;
       }).join("")}
       <button type="button" class="btn btn-ghost btn-full id-pick" data-pid="">
-        Banker / Shared Table Screen
+        ${esc(tr("bankerScreen"))}
       </button>
     </div>
   `, (body) => {
@@ -922,22 +1028,29 @@ function openIdentityModal() {
 
 function openEventModal() {
   const curId = appState.room.activeEventId;
-  openModal("Active Event Card", `
-    <p style="margin-top:0;font-size:13px;color:var(--muted);">Events remain face up until replaced by the next Event card.</p>
+  openModal(tr("activeEventTitle"), `
+    <p style="margin-top:0;font-size:13px;color:var(--muted);">${esc(tr("activeEventDesc"))}</p>
     <div style="display:grid;gap:7px;">
-      <button type="button" class="btn btn-ghost btn-full ev-pick" data-ev="">Clear Active Event</button>
-      ${EVENT_CARDS.map((e) => `
-        <button type="button" class="rent-row ev-pick ${e.id === curId ? "selected" : ""}" data-ev="${esc(e.id)}" style="text-align:left;flex-direction:column;align-items:flex-start;">
-          <strong>${esc(e.name)}</strong>
-          <span style="font-size:12.5px;color:var(--muted);">${esc(e.text)}</span>
-        </button>
-      `).join("")}
+      <button type="button" class="btn btn-ghost btn-full ev-pick" data-ev="">${esc(tr("clearActiveEvent"))}</button>
+      ${EVENT_CARDS.map((raw) => {
+        const e = getEventInfo(raw);
+        return `
+          <button type="button" class="rent-row ev-pick ${e.id === curId ? "selected" : ""}" data-ev="${esc(e.id)}" style="text-align:left;flex-direction:column;align-items:flex-start;">
+            <strong>${esc(e.displayName)}</strong>
+            <span style="font-size:12.5px;color:var(--muted);">${esc(e.displayText)}</span>
+          </button>
+        `;
+      }).join("")}
     </div>
   `, (body) => {
     body.querySelectorAll(".ev-pick").forEach((btn) => {
       btn.onclick = async () => {
         const id = btn.dataset.ev;
-        await runMutation((r) => setActiveEvent(r, id), id ? `Active Event: ${EVENT_BY_ID[id].name}` : "Cleared active event.");
+        const chosen = id ? getEventInfo(EVENT_BY_ID[id]) : null;
+        await runMutation(
+          (r) => setActiveEvent(r, id),
+          chosen ? tr("toastEventSet", { name: chosen.displayName }) : tr("toastEventCleared")
+        );
         closeModal();
       };
     });
@@ -947,37 +1060,37 @@ function openEventModal() {
 function openTransferModal({ from, to, amount = "", note = "" }) {
   const room = appState.room;
   const partyOptions = (selected) => `
-    <option value="${BANK}" ${selected === BANK ? "selected" : ""}>🏦 Bank</option>
+    <option value="${BANK}" ${selected === BANK ? "selected" : ""}>🏦 ${esc(tr("bankName"))}</option>
     ${room.players.filter((p) => !p.bankrupt).map((p) => `
       <option value="${esc(p.id)}" ${selected === p.id ? "selected" : ""}>${esc(p.name)} (${fmtMoney(p.balance)})</option>
     `).join("")}
   `;
 
-  openModal("Money Transfer", `
+  openModal(tr("txTitle"), `
     <div class="row" style="align-items:flex-end;">
       <div>
-        <label class="field-label" style="margin-top:0;">From</label>
+        <label class="field-label" style="margin-top:0;">${esc(tr("txFrom"))}</label>
         <select id="tx-from">${partyOptions(from)}</select>
       </div>
       <button type="button" class="btn btn-ghost" id="tx-swap" style="flex:0 0 44px;padding:0;" title="Swap">⇄</button>
       <div>
-        <label class="field-label" style="margin-top:0;">To</label>
+        <label class="field-label" style="margin-top:0;">${esc(tr("txTo"))}</label>
         <select id="tx-to">${partyOptions(to)}</select>
       </div>
     </div>
 
-    <label class="field-label">Amount ($)</label>
+    <label class="field-label">${esc(tr("txAmount"))}</label>
     <input type="number" id="tx-amount" inputmode="numeric" min="1" step="1" placeholder="0" value="${esc(amount)}" style="font-size:22px;font-weight:900;text-align:center;" />
 
     <div class="chip-wrap" style="margin:10px 0;">
       ${[10, 50, 100, 200, 500].map((v) => `<button type="button" class="chip add-amt" data-v="${v}">+$${v}</button>`).join("")}
-      <button type="button" class="chip" id="tx-clear">Clear</button>
+      <button type="button" class="chip" id="tx-clear">${esc(tr("txClear"))}</button>
     </div>
 
-    <label class="field-label">Note (optional)</label>
-    <input type="text" id="tx-note" maxlength="60" placeholder="e.g. Trade, Rent, Tax Check" value="${esc(note)}" />
+    <label class="field-label">${esc(tr("txNote"))}</label>
+    <input type="text" id="tx-note" maxlength="60" placeholder="${esc(tr("txNotePlaceholder"))}" value="${esc(note)}" />
 
-    <button type="button" class="btn btn-primary btn-full" id="tx-send" style="margin-top:12px;">Send Money</button>
+    <button type="button" class="btn btn-primary btn-full" id="tx-send" style="margin-top:12px;">${esc(tr("txSend"))}</button>
   `, (body) => {
     const fromSel = body.querySelector("#tx-from");
     const toSel = body.querySelector("#tx-to");
@@ -996,7 +1109,7 @@ function openTransferModal({ from, to, amount = "", note = "" }) {
     body.querySelector("#tx-send").onclick = async () => {
       const res = await runMutation(
         (r) => applyTransfer(r, { from: fromSel.value, to: toSel.value, amount: Number(amtInp.value), note: noteInp.value }),
-        "Transfer complete!"
+        tr("toastTxDone")
       );
       if (res) {
         playChime("coin");
@@ -1008,24 +1121,24 @@ function openTransferModal({ from, to, amount = "", note = "" }) {
 
 function openSplitModal() {
   const active = appState.room.players.filter((p) => !p.bankrupt);
-  if (active.length < 2) return showToast("Need at least 2 active players.", "error");
+  if (active.length < 2) return showToast(tr("errNeedTwoActive"), "error");
   const meId = activePlayerOrFirst();
   const other = active.find((p) => p.id !== meId) || active[1];
 
-  openModal("Item Card: Split Money", `
-    <p style="margin-top:0;font-size:13.5px;color:var(--muted);">Combine two players' money and split the total evenly.</p>
+  openModal(tr("splitTitle"), `
+    <p style="margin-top:0;font-size:13.5px;color:var(--muted);">${esc(tr("splitDesc"))}</p>
     <div class="row">
       <div>
-        <label class="field-label" style="margin-top:0;">Player A (Card User)</label>
+        <label class="field-label" style="margin-top:0;">${esc(tr("splitPlayerA"))}</label>
         <select id="sp-a">${active.map((p) => `<option value="${esc(p.id)}" ${p.id === meId ? "selected" : ""}>${esc(p.name)} (${fmtMoney(p.balance)})</option>`).join("")}</select>
       </div>
       <div>
-        <label class="field-label" style="margin-top:0;">Player B</label>
+        <label class="field-label" style="margin-top:0;">${esc(tr("splitPlayerB"))}</label>
         <select id="sp-b">${active.map((p) => `<option value="${esc(p.id)}" ${p.id === other.id ? "selected" : ""}>${esc(p.name)} (${fmtMoney(p.balance)})</option>`).join("")}</select>
       </div>
     </div>
     <div id="sp-preview" class="mode-banner" style="margin-top:10px;"></div>
-    <button type="button" class="btn btn-primary btn-full" id="sp-go">Confirm Split</button>
+    <button type="button" class="btn btn-primary btn-full" id="sp-go">${esc(tr("splitConfirm"))}</button>
   `, (body) => {
     const selA = body.querySelector("#sp-a");
     const selB = body.querySelector("#sp-b");
@@ -1034,17 +1147,23 @@ function openSplitModal() {
       const a = getPlayer(appState.room, selA.value);
       const b = getPlayer(appState.room, selB.value);
       if (!a || !b || a.id === b.id) {
-        prev.textContent = "Choose two different players.";
+        prev.textContent = tr("splitNeedDiff");
         return;
       }
       const total = a.balance + b.balance;
-      prev.textContent = `Combined ${fmtMoney(total)} → ${a.name}: ${fmtMoney(Math.ceil(total / 2))} · ${b.name}: ${fmtMoney(Math.floor(total / 2))}`;
+      prev.textContent = tr("splitPreview", {
+        total: fmtMoney(total),
+        aName: a.name,
+        aAmt: fmtMoney(Math.ceil(total / 2)),
+        bName: b.name,
+        bAmt: fmtMoney(Math.floor(total / 2))
+      });
     };
     selA.onchange = updatePreview;
     selB.onchange = updatePreview;
     updatePreview();
     body.querySelector("#sp-go").onclick = async () => {
-      const res = await runMutation((r) => applySplit(r, selA.value, selB.value), "Balances split!");
+      const res = await runMutation((r) => applySplit(r, selA.value, selB.value), tr("toastSplitDone"));
       if (res) { playChime("coin"); closeModal(); }
     };
   });
@@ -1053,19 +1172,20 @@ function openSplitModal() {
 function openEveryoneModal(direction, amount, cardName) {
   const active = appState.room.players.filter((p) => !p.bankrupt);
   const meId = activePlayerOrFirst();
-  openModal(`Chance Card: ${cardName}`, `
+  const displayName = cardTitle(cardName, CHANCE_VI[cardName]?.viName, appState.lang);
+  openModal(tr("chanceModalTitle", { name: displayName }), `
     <p style="margin-top:0;font-size:13.5px;color:var(--muted);">
-      ${direction === "collect" ? `Collect $${amount} from every other active player.` : `Pay $${amount} to every other active player.`}
+      ${esc(direction === "collect" ? tr("everyoneCollectDesc", { amt: amount }) : tr("everyonePayDesc", { amt: amount }))}
     </p>
-    <label class="field-label">Active Player</label>
+    <label class="field-label">${esc(tr("activePlayerLabel"))}</label>
     <select id="ev-actor">${active.map((p) => `<option value="${esc(p.id)}" ${p.id === meId ? "selected" : ""}>${esc(p.name)} (${fmtMoney(p.balance)})</option>`).join("")}</select>
-    <button type="button" class="btn btn-primary btn-full" id="ev-go" style="margin-top:12px;">Apply ${esc(cardName)}</button>
+    <button type="button" class="btn btn-primary btn-full" id="ev-go" style="margin-top:12px;">${esc(tr("applyCardBtn", { name: displayName }))}</button>
   `, (body) => {
     body.querySelector("#ev-go").onclick = async () => {
       const actorId = body.querySelector("#ev-actor").value;
       const res = await runMutation(
         (r) => applyEveryoneTransfer(r, { actorId, direction, amount, note: cardName }),
-        `${cardName} applied!`
+        tr("toastCardApplied", { name: displayName })
       );
       if (res) { playChime("coin"); closeModal(); }
     };
@@ -1074,7 +1194,7 @@ function openEveryoneModal(direction, amount, cardName) {
 
 function openExtremeTransferModal(kind) {
   const active = appState.room.players.filter((p) => !p.bankrupt);
-  if (active.length < 2) return showToast("Need at least 2 active players.", "error");
+  if (active.length < 2) return showToast(tr("errNeedTwoActive"), "error");
   const meId = activePlayerOrFirst();
   const others = active.filter((p) => p.id !== meId);
   const sorted = [...others].sort((a, b) => kind === "richest" ? b.balance - a.balance : a.balance - b.balance);
@@ -1089,23 +1209,23 @@ function openExtremeTransferModal(kind) {
 
 function openBackTaxModal() {
   const active = appState.room.players.filter((p) => !p.bankrupt);
-  openModal("Item Card: Back Tax ($50 / property)", `
-    <label class="field-label" style="margin-top:0;">Target Player</label>
+  openModal(tr("backTaxTitle"), `
+    <label class="field-label" style="margin-top:0;">${esc(tr("targetPlayerLabel"))}</label>
     <select id="bt-player">${active.map((p) => `<option value="${esc(p.id)}">${esc(p.name)} (${fmtMoney(p.balance)})</option>`).join("")}</select>
-    <label class="field-label">Properties Owned</label>
+    <label class="field-label">${esc(tr("propsOwnedLabel"))}</label>
     <input type="number" id="bt-count" min="1" max="16" value="2" />
-    <div id="bt-total" class="mode-banner" style="margin-top:10px;">Total: $100 → Bank</div>
-    <button type="button" class="btn btn-primary btn-full" id="bt-go">Pay Back Tax to Bank</button>
+    <div id="bt-total" class="mode-banner" style="margin-top:10px;">${esc(tr("backTaxTotal", { total: "$100" }))}</div>
+    <button type="button" class="btn btn-primary btn-full" id="bt-go">${esc(tr("backTaxBtn"))}</button>
   `, (body) => {
     const cnt = body.querySelector("#bt-count");
     const tot = body.querySelector("#bt-total");
-    cnt.oninput = () => { tot.textContent = `Total: ${fmtMoney((Number(cnt.value) || 0) * 50)} → Bank`; };
+    cnt.oninput = () => { tot.textContent = tr("backTaxTotal", { total: fmtMoney((Number(cnt.value) || 0) * 50) }); };
     body.querySelector("#bt-go").onclick = async () => {
       const from = body.querySelector("#bt-player").value;
       const n = Number(cnt.value);
       const res = await runMutation(
         (r) => applyTransfer(r, { from, to: BANK, amount: n * 50, note: `Back Tax (${n} plots)` }),
-        "Back Tax paid!"
+        tr("toastBackTax")
       );
       if (res) closeModal();
     };
@@ -1115,15 +1235,15 @@ function openBackTaxModal() {
 function openSpin10Modal() {
   const active = appState.room.players.filter((p) => !p.bankrupt);
   const meId = activePlayerOrFirst();
-  openModal("Charity Fund / Surcharge ($10 × Spin)", `
-    <label class="field-label" style="margin-top:0;">Paying Player</label>
+  openModal(tr("spin10Title"), `
+    <label class="field-label" style="margin-top:0;">${esc(tr("payingPlayerLabel"))}</label>
     <select id="s10-player">${active.map((p) => `<option value="${esc(p.id)}" ${p.id === meId ? "selected" : ""}>${esc(p.name)} (${fmtMoney(p.balance)})</option>`).join("")}</select>
-    <label class="field-label">Marble Wheel Result</label>
+    <label class="field-label">${esc(tr("wheelResultLabel"))}</label>
     <div class="chip-wrap" style="margin:6px 0 12px 0;">
       ${[1, 2, 3, 4, 5, 6].map((n) => `<button type="button" class="chip s10-num" data-n="${n}">${n} ($${n * 10})</button>`).join("")}
     </div>
-    <input type="number" id="s10-custom" min="1" max="12" value="4" placeholder="Spin number" />
-    <button type="button" class="btn btn-primary btn-full" id="s10-go" style="margin-top:10px;">Pay Bank</button>
+    <input type="number" id="s10-custom" min="1" max="12" value="4" placeholder="${esc(tr("spinNumberPlaceholder"))}" />
+    <button type="button" class="btn btn-primary btn-full" id="s10-go" style="margin-top:10px;">${esc(tr("payBankBtn"))}</button>
   `, (body) => {
     const inp = body.querySelector("#s10-custom");
     body.querySelectorAll(".s10-num").forEach((b) => {
@@ -1134,7 +1254,7 @@ function openSpin10Modal() {
       const from = body.querySelector("#s10-player").value;
       const res = await runMutation(
         (r) => applyTransfer(r, { from, to: BANK, amount: n * 10, note: `Spin × $10 (rolled ${n})` }),
-        `Paid $${n * 10} to Bank.`
+        tr("toastPaidBank", { amt: n * 10 })
       );
       if (res) closeModal();
     };
@@ -1143,24 +1263,24 @@ function openSpin10Modal() {
 
 function openBankruptcyModal() {
   const active = appState.room.players.filter((p) => !p.bankrupt);
-  if (active.length < 2) return showToast("Game already has a winner!", "success");
+  if (active.length < 2) return showToast(tr("toastAlreadyWinner"), "success");
   const meId = activePlayerOrFirst();
 
-  openModal("Declare Bankruptcy", `
-    <p style="margin-top:0;font-size:13px;color:var(--muted);">Transfers all remaining cash to the creditor and marks the player eliminated (reversible with Undo).</p>
-    <label class="field-label" style="margin-top:0;">Bankrupt Player</label>
+  openModal(tr("bankruptTitle"), `
+    <p style="margin-top:0;font-size:13px;color:var(--muted);">${esc(tr("bankruptDesc"))}</p>
+    <label class="field-label" style="margin-top:0;">${esc(tr("bankruptPlayerLabel"))}</label>
     <select id="bk-debtor">${active.map((p) => `<option value="${esc(p.id)}" ${p.id === meId ? "selected" : ""}>${esc(p.name)} (${fmtMoney(p.balance)})</option>`).join("")}</select>
-    <label class="field-label">Owed To</label>
+    <label class="field-label">${esc(tr("owedToLabel"))}</label>
     <select id="bk-creditor">
-      <option value="${BANK}">🏦 Bank (auction properties)</option>
-      ${active.map((p) => `<option value="${esc(p.id)}">${esc(p.name)} (transfer mortgaged plots + Item cards)</option>`).join("")}
+      <option value="${BANK}">${esc(tr("bankAuctionOpt"))}</option>
+      ${active.map((p) => `<option value="${esc(p.id)}">${esc(tr("creditorOpt", { name: p.name }))}</option>`).join("")}
     </select>
-    <button type="button" class="btn btn-danger btn-full" id="bk-go" style="margin-top:12px;">Confirm Bankruptcy</button>
+    <button type="button" class="btn btn-danger btn-full" id="bk-go" style="margin-top:12px;">${esc(tr("bankruptConfirm"))}</button>
   `, (body) => {
     body.querySelector("#bk-go").onclick = async () => {
       const debtorId = body.querySelector("#bk-debtor").value;
       const creditorId = body.querySelector("#bk-creditor").value;
-      const res = await runMutation((r) => declareBankruptcy(r, { debtorId, creditorId }), "Player marked bankrupt.");
+      const res = await runMutation((r) => declareBankruptcy(r, { debtorId, creditorId }), tr("toastBankrupt"));
       if (res) closeModal();
     };
   });
@@ -1168,19 +1288,20 @@ function openBankruptcyModal() {
 
 function openCityModal(cityId) {
   const room = appState.room;
-  const city = CITY_BY_ID[cityId];
+  const city = getCityInfo(CITY_BY_ID[cityId]);
   const active = room.players.filter((p) => !p.bankrupt);
   const meId = activePlayerOrFirst();
   const halfUpgrade = Math.ceil(city.upgrade / 2);
+  const rentLabels = getRentLabels();
 
   openModal(`${city.name} — ${city.landmark}`, `
-    <div style="display:flex;justify-content:space-between;background:${city.hex};color:#fff;padding:8px 12px;border-radius:10px;font-weight:800;font-size:13.5px;margin-bottom:10px;">
-      <span>${esc(city.group)} Set</span>
-      <span>Plot ${fmtMoney(city.price)} · Upgrade ${fmtMoney(city.upgrade)}</span>
+    <div style="display:flex;justify-content:space-between;background:${city.hex};color:#fff;padding:8px 12px;border-radius:10px;font-weight:800;font-size:13.5px;margin-bottom:10px;gap:8px;flex-wrap:wrap;">
+      <span>${esc(tr("citySetBanner", { group: city.group }))}</span>
+      <span>${esc(tr("cityPlotUpgrade", { price: fmtMoney(city.price), upgrade: fmtMoney(city.upgrade) }))}</span>
     </div>
 
-    <div style="font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase;margin-bottom:5px;">Tap a Rent Tier to Collect / Pay</div>
-    ${RENT_LEVEL_LABELS.map((lbl, idx) => {
+    <div style="font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase;margin-bottom:5px;">${esc(tr("cityRentHeader"))}</div>
+    ${rentLabels.map((lbl, idx) => {
       const r = getEffectiveRent(city.id, idx, room.activeEventId);
       return `
         <button type="button" class="rent-row rent-pick" data-tier="${idx}">
@@ -1193,14 +1314,14 @@ function openCityModal(cityId) {
       `;
     }).join("")}
 
-    <div style="font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase;margin:12px 0 6px 0;">Bank &amp; Auction Actions (${esc(getPlayer(room, meId)?.name || "Select")})</div>
+    <div style="font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase;margin:12px 0 6px 0;">${esc(tr("cityActionsHeader", { name: getPlayer(room, meId)?.name || tr("selectFallback") }))}</div>
     <div class="chip-wrap">
-      <button type="button" class="chip" id="c-buy">Buy Plot (${fmtMoney(city.price)})</button>
-      <button type="button" class="chip" id="c-upg">Upgrade (${fmtMoney(city.upgrade)})</button>
-      <button type="button" class="chip" id="c-sell">Sell Bldg (+${fmtMoney(halfUpgrade)})</button>
-      <button type="button" class="chip" id="c-mort">Mortgage (+${fmtMoney(city.mortgage)})</button>
-      <button type="button" class="chip" id="c-red">Redeem (-${fmtMoney(city.redemption)})</button>
-      <button type="button" class="chip" id="c-auc" style="background:var(--teal);color:#fff;border-color:var(--teal);">Start 50% Auction (${fmtMoney(Math.round(city.price / 2))})</button>
+      <button type="button" class="chip" id="c-buy">${esc(tr("btnBuyPlot", { amt: fmtMoney(city.price) }))}</button>
+      <button type="button" class="chip" id="c-upg">${esc(tr("btnUpgrade", { amt: fmtMoney(city.upgrade) }))}</button>
+      <button type="button" class="chip" id="c-sell">${esc(tr("btnSellBldg", { amt: fmtMoney(halfUpgrade) }))}</button>
+      <button type="button" class="chip" id="c-mort">${esc(tr("btnMortgage", { amt: fmtMoney(city.mortgage) }))}</button>
+      <button type="button" class="chip" id="c-red">${esc(tr("btnRedeem", { amt: fmtMoney(city.redemption) }))}</button>
+      <button type="button" class="chip" id="c-auc" style="background:var(--teal);color:#fff;border-color:var(--teal);">${esc(tr("btnStartAuction", { amt: fmtMoney(Math.round(city.price / 2)) }))}</button>
     </div>
   `, (body) => {
     body.querySelectorAll(".rent-pick").forEach((btn) => {
@@ -1228,7 +1349,7 @@ function openCityModal(cityId) {
     body.querySelector("#c-red").onclick = () =>
       openTransferModal({ from: meId || BANK, to: BANK, amount: city.redemption, note: `Redeemed ${city.name}` });
     body.querySelector("#c-auc").onclick = async () => {
-      const res = await runMutation((r) => startAuction(r, city.id), `Auction started for ${city.name}!`);
+      const res = await runMutation((r) => startAuction(r, city.id), tr("toastAuctionStarted", { name: city.name }));
       if (res) closeModal();
     };
   });
@@ -1236,30 +1357,30 @@ function openCityModal(cityId) {
 
 function openCustomQAModal() {
   const customList = appState.room.qa.customQuestions;
-  openModal("Custom Q&A Questions", `
-    <label class="field-label" style="margin-top:0;">City / Topic</label>
-    <input type="text" id="cq-city" maxlength="32" placeholder="e.g. Tokyo, Inside Joke, General" value="Custom" />
-    <label class="field-label">Question</label>
-    <textarea id="cq-q" rows="2" maxlength="220" placeholder="Enter your A/B question…"></textarea>
+  openModal(tr("customQaTitle"), `
+    <label class="field-label" style="margin-top:0;">${esc(tr("customQaTopic"))}</label>
+    <input type="text" id="cq-city" maxlength="32" placeholder="${esc(tr("customQaTopicPlaceholder"))}" value="${appState.lang === "vi" ? "Tự thêm" : "Custom"}" />
+    <label class="field-label">${esc(tr("customQaQuestion"))}</label>
+    <textarea id="cq-q" rows="2" maxlength="220" placeholder="${esc(tr("customQaQuestionPlaceholder"))}"></textarea>
     <div class="row">
-      <div><label class="field-label">Option A</label><input type="text" id="cq-a" maxlength="90" /></div>
-      <div><label class="field-label">Option B</label><input type="text" id="cq-b" maxlength="90" /></div>
+      <div><label class="field-label">${esc(tr("customQaOptA"))}</label><input type="text" id="cq-a" maxlength="90" /></div>
+      <div><label class="field-label">${esc(tr("customQaOptB"))}</label><input type="text" id="cq-b" maxlength="90" /></div>
     </div>
     <div class="row">
       <div>
-        <label class="field-label">Correct Answer</label>
+        <label class="field-label">${esc(tr("customQaCorrect"))}</label>
         <select id="cq-ans"><option value="A">A</option><option value="B">B</option></select>
       </div>
       <div>
-        <label class="field-label">Fun Fact (optional)</label>
-        <input type="text" id="cq-fact" maxlength="180" placeholder="Shown after answer" />
+        <label class="field-label">${esc(tr("customQaFact"))}</label>
+        <input type="text" id="cq-fact" maxlength="180" placeholder="${esc(tr("customQaFactPlaceholder"))}" />
       </div>
     </div>
-    <button type="button" class="btn btn-qa btn-full" id="cq-add" style="margin-top:10px;">Add to Deck</button>
+    <button type="button" class="btn btn-qa btn-full" id="cq-add" style="margin-top:10px;">${esc(tr("customQaAdd"))}</button>
 
     ${customList.length ? `
       <div style="margin-top:14px;">
-        <div class="panel-title">Room Custom Questions (${customList.length})</div>
+        <div class="panel-title">${esc(tr("customQaListTitle", { n: customList.length }))}</div>
         <ul class="ledger-list">
           ${customList.map((item) => `
             <li class="ledger-item">
@@ -1279,12 +1400,12 @@ function openCustomQAModal() {
         b: body.querySelector("#cq-b").value,
         ans: body.querySelector("#cq-ans").value,
         fact: body.querySelector("#cq-fact").value
-      }), "Custom question added!");
+      }), tr("toastCustomAdded"));
       if (res) openCustomQAModal();
     };
     body.querySelectorAll(".cq-del").forEach((btn) => {
       btn.onclick = async () => {
-        await runMutation((r) => deleteCustomQuestion(r, btn.dataset.id), "Removed custom question.");
+        await runMutation((r) => deleteCustomQuestion(r, btn.dataset.id), tr("toastCustomRemoved"));
         openCustomQAModal();
       };
     });
@@ -1319,6 +1440,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 async function boot() {
+  syncDocLang();
   render();
   const urlCode = sanitizeRoomCode(new URLSearchParams(window.location.search).get("room"));
   if (urlCode.length >= 4) {
@@ -1330,10 +1452,10 @@ async function boot() {
         await enterRoom(urlCode, savedId, getSyncMode() === "local");
         if (!savedId) openIdentityModal();
       } else {
-        showToast(`Room "${urlCode}" not found.`, "error");
+        showToast(tr("errRoomNotFound", { code: urlCode }), "error");
       }
     } catch (err) {
-      showToast(err.message || "Could not load room.", "error");
+      showToast(localizeError(err.message, appState.lang) || tr("errLoad"), "error");
     }
   }
 }
