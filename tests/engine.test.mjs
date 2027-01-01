@@ -1,0 +1,213 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { ALL_QA, CITIES, EVENT_CARDS, EXPANDED_QA, OFFICIAL_QA, STARTING_CASH } from "../src/data.js";
+import {
+  addCustomQuestion,
+  answerQuestion,
+  applyEveryoneTransfer,
+  applySplit,
+  applyTransfer,
+  BANK,
+  createRoom,
+  declareBankruptcy,
+  deleteCustomQuestion,
+  drawQuestion,
+  generateRoomCode,
+  getEffectiveRent,
+  getPlayer,
+  getQuestionPool,
+  normalizeRoom,
+  placeBid,
+  resetQAHistory,
+  setActiveEvent,
+  settleAuction,
+  startAuction,
+  toggleOfficialQA,
+  undoLastLedgerEntry
+} from "../src/engine.js";
+
+function makeSampleRoom() {
+  return createRoom("K7MP", [
+    { name: "Alice", color: "red" },
+    { name: "Bob", color: "yellow" },
+    { name: "Cara", color: "blue" },
+    { name: "Dan", color: "green" }
+  ], 1000);
+}
+
+test("data integrity: 16 cities, 10 events, 16 official + 100 expanded Q&A", () => {
+  assert.equal(CITIES.length, 16);
+  assert.equal(EVENT_CARDS.length, 10);
+  assert.equal(OFFICIAL_QA.length, 16);
+  assert.equal(EXPANDED_QA.length, 100);
+  assert.equal(ALL_QA.length, 116);
+
+  // Verify every city's mortgage = 50% price and redemption = ceil(1.1 * mortgage)
+  for (const c of CITIES) {
+    assert.equal(c.mortgage * 2, c.price, `${c.name} mortgage should be 50% of price`);
+    assert.equal(c.redemption, Math.ceil((c.mortgage * 11) / 10), `${c.name} redemption should be +10% rounded up`);
+    assert.equal(c.rent[1], c.rent[0] * 2, `${c.name} color set rent should double base rent`);
+  }
+
+  // Verify all Q&A ids are unique and answers are A or B
+  const ids = new Set(ALL_QA.map((q) => q.id));
+  assert.equal(ids.size, ALL_QA.length);
+  for (const q of ALL_QA) {
+    assert.ok(q.ans === "A" || q.ans === "B", `Invalid answer on ${q.id}`);
+    assert.ok(q.q.length > 5 && q.a.length > 0 && q.b.length > 0, `Empty field on ${q.id}`);
+  }
+});
+
+test("createRoom initializes $2,000 per player and rejects invalid configs", () => {
+  const room = makeSampleRoom();
+  assert.equal(room.players.length, 4);
+  for (const p of room.players) {
+    assert.equal(p.balance, STARTING_CASH);
+    assert.equal(p.bankrupt, false);
+  }
+  assert.throws(() => createRoom("AB", [{ name: "A", color: "red" }, { name: "B", color: "blue" }]), /at least 4/);
+  assert.throws(() => createRoom("ABCD", [{ name: "A", color: "red" }]), /2 to 4/);
+  assert.throws(() => createRoom("ABCD", [{ name: "A", color: "red" }, { name: "B", color: "red" }]), /Duplicate/);
+});
+
+test("applyTransfer handles player-to-player, bank payouts, validation, and undo", () => {
+  let room = makeSampleRoom();
+  room = applyTransfer(room, { from: "p1", to: "p2", amount: 400, note: "Shanghai rent" }, 2000);
+  assert.equal(getPlayer(room, "p1").balance, 1600);
+  assert.equal(getPlayer(room, "p2").balance, 2400);
+
+  room = applyTransfer(room, { from: BANK, to: "p1", amount: 200, note: "GO" }, 3000);
+  assert.equal(getPlayer(room, "p1").balance, 1800);
+
+  // Reject overdraft, non-integer, negative, and self-transfer
+  assert.throws(() => applyTransfer(room, { from: "p1", to: "p2", amount: 9999 }), /only has/);
+  assert.throws(() => applyTransfer(room, { from: "p1", to: "p2", amount: -10 }), /whole dollar/);
+  assert.throws(() => applyTransfer(room, { from: "p1", to: "p2", amount: 12.5 }), /whole dollar/);
+  assert.throws(() => applyTransfer(room, { from: "p1", to: "p1", amount: 50 }), /different/);
+
+  // Undo reverses GO payout, then Shanghai rent
+  room = undoLastLedgerEntry(room, 4000);
+  assert.equal(getPlayer(room, "p1").balance, 1600);
+  room = undoLastLedgerEntry(room, 5000);
+  assert.equal(getPlayer(room, "p1").balance, 2000);
+  assert.equal(getPlayer(room, "p2").balance, 2000);
+});
+
+test("applySplit conserves total dollars including odd sums and supports undo", () => {
+  let room = makeSampleRoom();
+  room = applyTransfer(room, { from: BANK, to: "p1", amount: 101 }, 2000); // p1=2101, p2=2000 -> total=4101
+  room = applySplit(room, "p1", "p2", 3000);
+  assert.equal(getPlayer(room, "p1").balance, 2051);
+  assert.equal(getPlayer(room, "p2").balance, 2050);
+  assert.equal(getPlayer(room, "p1").balance + getPlayer(room, "p2").balance, 4101);
+
+  room = undoLastLedgerEntry(room, 4000);
+  assert.equal(getPlayer(room, "p1").balance, 2101);
+  assert.equal(getPlayer(room, "p2").balance, 2000);
+});
+
+test("applyEveryoneTransfer handles Dividend (+$50 ea) and Big Buyer (-$50 ea)", () => {
+  let room = makeSampleRoom();
+  room = applyEveryoneTransfer(room, { actorId: "p1", direction: "collect", amount: 50, note: "Dividend" }, 2000);
+  assert.equal(getPlayer(room, "p1").balance, 2150);
+  assert.equal(getPlayer(room, "p2").balance, 1950);
+  assert.equal(getPlayer(room, "p3").balance, 1950);
+  assert.equal(getPlayer(room, "p4").balance, 1950);
+
+  room = applyEveryoneTransfer(room, { actorId: "p1", direction: "pay", amount: 50, note: "Big Buyer" }, 3000);
+  assert.equal(getPlayer(room, "p1").balance, 2000);
+  assert.equal(getPlayer(room, "p2").balance, 2000);
+});
+
+test("getEffectiveRent applies Rent Hike (+$20) and Rent Aid (-$20)", () => {
+  assert.equal(getEffectiveRent("shanghai", 0, "").total, 40);
+  assert.equal(getEffectiveRent("shanghai", 4, "rent-hike").total, 820);
+  assert.equal(getEffectiveRent("kl", 0, "rent-aid").total, 2);
+});
+
+test("50% auction flow enforces starting price, $1 increments, cash check, and settlement", () => {
+  let room = makeSampleRoom();
+  room = startAuction(room, "shanghai", 2000);
+  assert.equal(room.auction.startPrice, 200);
+
+  assert.throws(() => placeBid(room, { bidderId: "p1", amount: 199 }), /Minimum bid is \$200/);
+  room = placeBid(room, { bidderId: "p1", amount: 200 }, 2100);
+  assert.throws(() => placeBid(room, { bidderId: "p2", amount: 200 }), /Minimum bid is \$201/);
+  room = placeBid(room, { bidderId: "p2", amount: 250 }, 2200);
+  assert.throws(() => placeBid(room, { bidderId: "p3", amount: 5000 }), /only has/);
+
+  room = settleAuction(room, { cancel: false }, 2300);
+  assert.equal(room.auction, null);
+  assert.equal(getPlayer(room, "p2").balance, 1750);
+});
+
+test("declareBankruptcy transfers cash, marks player out, and is undoable", () => {
+  let room = makeSampleRoom();
+  room = declareBankruptcy(room, { debtorId: "p4", creditorId: "p1" }, 2000);
+  assert.equal(getPlayer(room, "p4").bankrupt, true);
+  assert.equal(getPlayer(room, "p4").balance, 0);
+  assert.equal(getPlayer(room, "p1").balance, 4000);
+
+  assert.throws(() => applyTransfer(room, { from: "p4", to: "p2", amount: 10 }), /bankrupt/);
+  room = undoLastLedgerEntry(room, 3000);
+  assert.equal(getPlayer(room, "p4").bankrupt, false);
+  assert.equal(getPlayer(room, "p4").balance, 2000);
+  assert.equal(getPlayer(room, "p1").balance, 2000);
+});
+
+test("Q&A draws without repeats, awards $100 once on correct, supports custom questions", () => {
+  let room = makeSampleRoom();
+  room = toggleOfficialQA(room, false, 1500);
+  assert.equal(getQuestionPool(room).length, 100);
+
+  room = addCustomQuestion(room, {
+    city: "Hanoi",
+    q: "What lake sits in central Hanoi?",
+    a: "Hoan Kiem Lake",
+    b: "Lake Geneva",
+    ans: "A"
+  }, 1600);
+  assert.equal(getQuestionPool(room).length, 101);
+
+  // Draw all 101 without a single duplicate
+  const seen = new Set();
+  let tick = 2000;
+  for (let i = 0; i < 101; i++) {
+    room = drawQuestion(room, { playerId: "p1", rng: () => 0.3, now: tick++ });
+    assert.ok(!seen.has(room.qa.current.id), `Duplicate question drawn: ${room.qa.current.id}`);
+    seen.add(room.qa.current.id);
+    assert.equal(room.qa.current.deckReset, false);
+  }
+  // 102nd draw reshuffles cleanly
+  room = drawQuestion(room, { playerId: "p1", rng: () => 0.1, now: tick++ });
+  assert.equal(room.qa.current.deckReset, true);
+
+  // Answer correctly awards $100 and blocks double-answering
+  const rightChoice = room.qa.current.ans;
+  room = answerQuestion(room, { choice: rightChoice, playerId: "p1", now: tick++ });
+  assert.equal(room.qa.current.correct, true);
+  assert.equal(getPlayer(room, "p1").balance, 2100);
+  assert.throws(() => answerQuestion(room, { choice: rightChoice, playerId: "p1" }), /already answered/);
+
+  // Delete custom question & reset history
+  const cid = room.qa.customQuestions[0].id;
+  room = deleteCustomQuestion(room, cid, tick++);
+  assert.equal(room.qa.customQuestions.length, 0);
+  room = resetQAHistory(room, tick++);
+  assert.equal(room.qa.askedIds.length, 0);
+});
+
+test("normalizeRoom restores Firebase-stripped empty arrays and object maps", () => {
+  const stripped = {
+    code: "K7MP",
+    players: { 0: { id: "p1", name: "A", color: "red", balance: 2000 } },
+    qa: { includeOfficial: true }
+  };
+  const norm = normalizeRoom(stripped);
+  assert.equal(Array.isArray(norm.players), true);
+  assert.equal(Array.isArray(norm.ledger), true);
+  assert.equal(Array.isArray(norm.qa.askedIds), true);
+  assert.equal(Array.isArray(norm.qa.customQuestions), true);
+  assert.equal(norm.activeEventId, "");
+  assert.equal(generateRoomCode(() => 0).length, 4);
+});

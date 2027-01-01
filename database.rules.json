@@ -1,0 +1,44 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      ".read": false,
+      ".write": false,
+      "$roomId": {
+        ".read": "$roomId.matches(/^[A-Z0-9]{4,8}$/)",
+        ".write": "$roomId.matches(/^[A-Z0-9]{4,8}$/)",
+        ".validate": "newData.hasChildren(['code', 'createdAt', 'players']) && newData.child('code').val() === $roomId",
+        "code": { ".validate": "newData.isString() && newData.val().length <= 8" },
+        "createdAt": { ".validate": "newData.isNumber()" },
+        "updatedAt": { ".validate": "newData.isNumber()" },
+        "activeEventId": { ".validate": "newData.isString() && newData.val().length <= 32" },
+        "players": {
+          "$slot": {
+            ".validate": "newData.hasChildren(['id', 'name', 'color', 'balance'])",
+            "id": { ".validate": "newData.isString() && newData.val().length <= 16" },
+            "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24" },
+            "color": { ".validate": "newData.isString() && newData.val().matches(/^(red|yellow|blue|green)$/)" },
+            "balance": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000" },
+            "bankrupt": { ".validate": "newData.isBoolean()" }
+          }
+        },
+        "ledger": {
+          "$entry": {
+            ".validate": "newData.hasChildren(['id', 'ts', 'label'])"
+          }
+        },
+        "qa": {
+          "askedIds": {
+            "$idx": { ".validate": "newData.isString() && newData.val().length <= 32" }
+          },
+          "customQuestions": {
+            "$qidx": {
+              ".validate": "newData.hasChildren(['id', 'city', 'q', 'a', 'b', 'ans']) && newData.child('q').val().length <= 220"
+            }
+          }
+        }
+      }
+    }
+  }
+}

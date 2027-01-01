@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#b84b37" />
+  <title>ROKR Fortune Quest — Companion</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <header id="topbar" class="topbar hidden"></header>
+    <div id="event-banner" class="event-banner hidden"></div>
+    <main id="main" class="main"></main>
+    <nav id="bottom-nav" class="bottom-nav hidden" aria-label="Main navigation">
+      <button type="button" class="nav-btn active" data-tab="bank">
+        <span class="nav-ico">$</span><span>Bank</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="qa">
+        <span class="nav-ico">?</span><span>Q&amp;A</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="cities">
+        <span class="nav-ico">⌂</span><span>Cities</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="rules">
+        <span class="nav-ico">≡</span><span>Rules</span>
+      </button>
+    </nav>
+  </div>
+
+  <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div id="modal-sheet" class="modal-sheet"></div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "name": "ROKR Fortune Quest Companion",
+  "short_name": "Fortune Quest",
+  "description": "Digital bank, rent & auction helper, expanded landmark Q&A trivia, and pocket rulebook for ROKR Fortune Quest (EGM01).",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#faf6f0",
+  "theme_color": "#b84b37",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
